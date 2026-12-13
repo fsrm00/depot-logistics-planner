@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>总览 · 物流规划系统</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal-common.js" defer></script>
+  <script src="/portal-nav.js" defer></script>
+  <script src="/portal-home.js" defer></script>
+</head>
+<body class="portal-page">
+  <main class="portal-shell">
+    <header class="portal-hero">
+      <div>
+        <h1>全厂物流规划总览</h1>
+        <p>先看多车全周期整体进度，再看所选日期的生产安排、已确认实绩与物流状态；三个固定入口分别进入基础信息导入、生产安排和物流规划。</p>
+      </div>
+      <div class="portal-datebar" role="group" aria-label="查看日期">
+        <label for="portalDate">查看日期</label>
+        <input id="portalDate" type="date">
+        <button id="reloadPortal" type="button">刷新</button>
+        <span id="portalStamp" class="portal-stamp">正在读取…</span>
+      </div>
+    </header>
+
+    <div id="portalError" role="status" aria-live="polite"></div>
+
+    <section class="portal-section" aria-labelledby="overallTitle">
+      <div class="portal-section-head">
+        <h2 id="overallTitle">多车全周期整体进度</h2>
+        <p>按已确认回顾去重统计；自然日跨度只表示周期长度，不是完成率。</p>
+      </div>
+      <div id="overallBlock" class="portal-card" data-testid="overall-block">
+        <div class="portal-skeleton" aria-label="正在读取整体进度"></div>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="dayTitle">
+      <div class="portal-section-head">
+        <h2 id="dayTitle">所选日期的摘要</h2>
+        <p id="dayDateLabel">正在读取日期…</p>
+      </div>
+      <div class="portal-grid-3">
+        <article id="dayProduction" class="portal-card portal-day-card" data-testid="day-production">
+          <h3>生产安排 <span class="portal-badge" id="dayProductionBadge">读取中</span></h3>
+          <p class="portal-day-sub">已确认安排与未确认草稿分开显示</p>
+          <div id="dayProductionBody" data-testid="day-production-body">
+            <div class="portal-skeleton" aria-label="正在读取生产安排"></div>
+          </div>
+        </article>
+        <article id="dayActual" class="portal-card portal-day-card" data-testid="day-actual">
+          <h3>已确认实绩 <span class="portal-badge" id="dayActualBadge">读取中</span></h3>
+          <p class="portal-day-sub">来自完成回顾的已确认记录，空白不等于未完成</p>
+          <div id="dayActualBody" data-testid="day-actual-body">
+            <div class="portal-skeleton" aria-label="正在读取已确认实绩"></div>
+          </div>
+        </article>
+        <article id="dayLogistics" class="portal-card portal-day-card" data-testid="day-logistics">
+          <h3>物流状态 <span class="portal-badge" id="dayLogisticsBadge">读取中</span></h3>
+          <p class="portal-day-sub">配送快照、已求解结果与已保存回放</p>
+          <div id="dayLogisticsBody" data-testid="day-logistics-body">
+            <div class="portal-skeleton" aria-label="正在读取物流状态"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="domainsTitle">
+      <div class="portal-section-head">
+        <h2 id="domainsTitle">进入工作域</h2>
+        <p>准备基础资料、安排生产工序、规划配送运输。</p>
+      </div>
+      <div class="portal-grid-3" id="domainCards">
+        <article class="portal-card portal-domain" data-domain="foundation">
+          <h3><span class="domain-code">基</span>基础信息导入</h3>
+          <p>CAD 导入整理、场地图纸/点位、计划与 BOM 导入核对。</p>
+          <div class="domain-stats" id="foundationStats"><span>正在读取状态…</span></div>
+          <div class="domain-actions">
+            <a class="portal-btn primary" href="/foundation">进入基础信息导入</a>
+          </div>
+        </article>
+        <article class="portal-card portal-domain" data-domain="production">
+          <h3><span class="domain-code">产</span>生产安排</h3>
+          <p>当日多车排期、待办池、生产完成回顾、完成日历、车辆整体进度。</p>
+          <div class="domain-stats" id="productionStats"><span>正在读取状态…</span></div>
+          <div class="domain-actions">
+            <a class="portal-btn primary" href="/production">进入生产安排</a>
+          </div>
+        </article>
+        <article class="portal-card portal-domain" data-domain="logistics">
+          <h3><span class="domain-code">物</span>物流规划</h3>
+          <p>配送需求和参数、求解/校验、地图时间轴回放、已保存方案与专项案例。</p>
+          <div class="domain-stats" id="logisticsStats"><span>正在读取状态…</span></div>
+          <div class="domain-actions">
+            <a class="portal-btn primary" href="/logistics">进入物流规划</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="recentTitle">
+      <div class="portal-section-head">
+        <h2 id="recentTitle">最近工作</h2>
+        <p>继续已保存的图纸、草稿、计划和回放，显示最近 10 项。</p>
+      </div>
+      <div id="recentBlock" class="portal-card" data-testid="recent-block">
+        <div class="portal-skeleton" aria-label="正在读取最近工作"></div>
+      </div>
+    </section>
+
+    <p class="portal-note">数据来自本机已保存工作；进度以已确认回顾为准。</p>
+  </main>
+</body>
+</html>

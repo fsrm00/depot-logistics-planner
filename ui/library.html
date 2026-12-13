@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>计划 / BOM 资料库 · 物流规划系统</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/portal.css">
+  <link rel="stylesheet" href="/library.css">
+  <script src="/portal-common.js" defer></script>
+  <script src="/portal-nav.js" defer></script>
+  <script src="/library.js" defer></script>
+</head>
+<body class="portal-page domain-page library-page" data-domain="foundation">
+  <main class="portal-shell library-shell">
+    <header class="domain-hero lib-hero">
+      <div class="lib-hero-main">
+        <p class="domain-kicker">资料准备 · LIBRARY</p>
+        <h1>计划 / BOM 资料库</h1>
+        <p>上传计划与 BOM 文件，按车号配对版本、预览差异并二次确认激活。原件只读；激活会把核对通过的版本登记到该车号的检修批次，不会移动车辆或占用物理车位。</p>
+      </div>
+      <div class="domain-cta lib-hero-actions" aria-label="资料库快捷入口">
+        <a class="portal-btn primary" href="#library-files">上传资料</a>
+        <a class="portal-btn" href="#library-pairing">配对与预览</a>
+        <a class="portal-btn" href="/daily-plan">去当日排期</a>
+      </div>
+      <div class="portal-datebar" role="group" aria-label="资料库状态">
+        <span class="portal-stamp" id="libStamp">正在读取本地会话…</span>
+      </div>
+    </header>
+
+    <nav class="lib-flow" aria-label="资料库操作流程">
+      <a href="#library-files"><b>1</b><span><strong>上传文件</strong><em>计划 / BOM 的 xlsx</em></span></a>
+      <a href="#library-pairing"><b>2</b><span><strong>配对与映射</strong><em>车号、工作表、核对调整</em></span></a>
+      <a href="#library-preview"><b>3</b><span><strong>预览差异</strong><em>核对工序与 BOM 行</em></span></a>
+      <a href="#library-activate"><b>4</b><span><strong>核对并绑定批次</strong><em>登记工作簿版本</em></span></a>
+    </nav>
+
+    <section class="portal-section" id="library-files" aria-labelledby="filesTitle">
+      <div class="portal-section-head">
+        <h2 id="filesTitle">资料文件库</h2>
+        <p>已上传文件只读保留；同一文件可被不同车号复用，激活时再确定版本绑定。</p>
+      </div>
+
+      <div class="portal-card lib-upload" id="upload">
+        <form id="uploadForm" class="lib-upload-form" novalidate>
+          <div class="lib-field">
+            <label for="uploadKind">资料类型</label>
+            <select id="uploadKind" name="kind">
+              <option value="plan">计划表（plan）</option>
+              <option value="bom">BOM（bom）</option>
+            </select>
+          </div>
+          <div class="lib-field">
+            <label for="uploadName">显示名称（可选）</label>
+            <input id="uploadName" name="name" type="text" maxlength="120" placeholder="如：A批次-01车-计划.xlsx" autocomplete="off">
+          </div>
+          <div class="lib-field lib-field-file">
+            <label for="uploadFile">选择 .xlsx 文件</label>
+            <input id="uploadFile" name="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+          </div>
+          <div class="lib-upload-action">
+            <button id="uploadBtn" class="portal-btn primary" type="submit">上传并解析工作表</button>
+          </div>
+        </form>
+        <p class="lib-hint">文件内容以纯 base64 提交，不上传其他资料；上传成功后会读取工作表名，原文件不改动。</p>
+        <p class="lib-status" id="uploadStatus" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="portal-card lib-files-card">
+        <div class="lib-toolbar">
+          <div class="lib-segmented" role="group" aria-label="按资料类型筛选">
+            <button type="button" data-file-filter="all" aria-pressed="true">全部</button>
+            <button type="button" data-file-filter="plan" aria-pressed="false">计划</button>
+            <button type="button" data-file-filter="bom" aria-pressed="false">BOM</button>
+          </div>
+          <label class="lib-search">
+            <span class="lib-sr-only">搜索文件或工作表</span>
+            <input id="fileSearch" type="search" placeholder="搜索文件名或工作表" autocomplete="off">
+          </label>
+          <button id="refreshFiles" class="portal-btn" type="button">刷新</button>
+        </div>
+        <div class="lib-table-wrap" tabindex="0" role="region" aria-label="资料文件列表">
+          <table class="lib-table lib-files-table lib-card-table">
+            <caption class="lib-sr-only">已上传的计划与 BOM 文件</caption>
+            <thead>
+              <tr>
+                <th scope="col">文件</th>
+                <th scope="col">类型</th>
+                <th scope="col">工作表</th>
+                <th scope="col" class="lib-hide-sm">上传时间</th>
+                <th scope="col">用于配对</th>
+              </tr>
+            </thead>
+            <tbody id="filesBody">
+              <tr><td colspan="5"><span class="portal-skeleton lib-skeleton"></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="lib-status" id="filesNote" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="portal-section" id="library-pairing" aria-labelledby="pairingTitle">
+      <div class="portal-section-head">
+        <h2 id="pairingTitle">版本配对与映射</h2>
+        <p>先选计划与 BOM 版本及工作表，再按需调整核对映射；预览成功后才能激活。</p>
+      </div>
+
+      <div class="lib-pairing-grid">
+        <form class="portal-card lib-form" id="pairingForm" novalidate>
+          <h3>选择车号与版本</h3>
+          <div class="lib-form-row lib-form-row-tight">
+            <div class="lib-field">
+              <label for="trainId">列车车号</label>
+              <input id="trainId" type="number" inputmode="numeric" min="1" max="99" step="1" value="6" required>
+              <p class="lib-hint">1–99，写入时规范为两位车号。</p>
+            </div>
+            <div class="lib-field">
+              <label for="slotValue">资料库登记位（接口固定 A）</label>
+              <input id="slotValue" type="text" value="A" readonly aria-describedby="slotHint">
+              <p class="lib-hint" id="slotHint">仅作为接口兼容的固定槽位；实际绑定对象是“车号 + 检修批次”，不对应任何物理车位。</p>
+            </div>
+          </div>
+
+          <div class="lib-form-row">
+            <div class="lib-field">
+              <label for="planVersion">计划版本</label>
+              <select id="planVersion" required><option value="">正在载入…</option></select>
+            </div>
+            <div class="lib-field">
+              <label for="planSheet">计划工作表</label>
+              <select id="planSheet" required><option value="">请先选择计划版本</option></select>
+            </div>
+          </div>
+
+          <div class="lib-form-row">
+            <div class="lib-field">
+              <label for="bomVersion">BOM 版本</label>
+              <select id="bomVersion" required><option value="">正在载入…</option></select>
+            </div>
+            <div class="lib-field">
+              <label for="bomSheet">BOM 工作表</label>
+              <select id="bomSheet" required><option value="">请先选择 BOM 版本</option></select>
+            </div>
+          </div>
+
+          <fieldset class="lib-fieldset">
+            <legend>批次与共用确认</legend>
+            <label class="lib-check">
+              <input id="newBatch" type="checkbox">
+              <span><strong>作为新批次激活</strong><em>勾选后本次激活建立新批次；取消则并入当前批次。</em></span>
+            </label>
+            <label class="lib-check">
+              <input id="crossTrain" type="checkbox">
+              <span><strong>已核对跨车共用</strong><em>仅当两列车确认共用同一计划/物料口径时勾选，避免误覆盖。</em></span>
+            </label>
+          </fieldset>
+
+          <fieldset class="lib-fieldset lib-reconcile" aria-labelledby="reconcileTitle">
+            <legend id="reconcileTitle">人工核对范围</legend>
+            <p class="lib-hint">按预览返回的待核对项逐条选择处置方式即可，无需手写 JSON；选择结果会实时同步到下方“高级 JSON”，原有接口字段与结构保持不变。</p>
+            <div class="lib-reconcile-toolbar">
+              <span class="lib-muted" id="resolutionCount">先预览，待核对项会在这里列出</span>
+              <button id="refreshResolutions" class="portal-btn" type="button" disabled>刷新核对项</button>
+            </div>
+            <div class="lib-reconcile-list" id="resolutionList" aria-live="polite">
+              <p class="lib-muted">预览成功后，这里会按“计划行未关联 BOM”“BOM 物料包未排程”分组列出待核对项。</p>
+            </div>
+          </fieldset>
+
+          <details class="lib-json-details" id="jsonDetails">
+            <summary>高级：直接编辑映射调整 JSON（reconciliation_resolutions）</summary>
+            <div class="lib-field">
+              <div class="lib-field-head">
+                <label for="resolutions">映射调整 reconciliation_resolutions（JSON）</label>
+                <span class="lib-inline-actions">
+                  <button id="validateJson" class="portal-btn" type="button">校验 JSON</button>
+                  <button id="resetJson" class="portal-btn" type="button">恢复为空</button>
+                </span>
+              </div>
+              <textarea id="resolutions" rows="4" spellcheck="false" autocomplete="off" aria-describedby="jsonHint">{}</textarea>
+              <p class="lib-hint" id="jsonHint">对象格式，按预览返回的核对项键名填写；留空等同 <code>{}</code>。上方逐条核对与这里双向同步，JSON 不合法时不会发起预览。</p>
+              <p class="lib-status" id="jsonStatus" role="status" aria-live="polite"></p>
+            </div>
+          </details>
+
+          <div class="lib-actions">
+            <button id="previewBtn" class="portal-btn primary" type="submit" disabled>预览差异</button>
+            <button id="resetBtn" class="portal-btn" type="button">重置预览</button>
+          </div>
+          <p class="lib-status" id="pairingStatus" role="status" aria-live="polite"></p>
+        </form>
+
+        <aside class="portal-card lib-activate" id="library-activate" aria-labelledby="activateTitle">
+          <h3 id="activateTitle">核对并二次确认激活</h3>
+          <p class="lib-activate-lead">预览会生成一次性 preview_hash；激活必须带同一 hash，确认框会再次展示车号、批次、工作簿版本与差异数量。</p>
+          <dl class="lib-kv">
+            <dt>车号 / 批次</dt><dd id="sumTrain">—</dd>
+            <dt>计划表</dt><dd id="sumPlan">—</dd>
+            <dt>BOM 表</dt><dd id="sumBom">—</dd>
+            <dt>预览 hash</dt><dd id="sumHash"><code>尚未预览</code></dd>
+            <dt>差异</dt><dd id="sumDiff">—</dd>
+          </dl>
+          <label class="lib-check lib-check-block">
+            <input id="confirmReview" type="checkbox" disabled>
+            <span><strong>我已核对差异、工序与 BOM 行</strong><em>勾选后才能打开二次确认框。</em></span>
+          </label>
+          <button id="activateBtn" class="portal-btn primary lib-wide" type="button" disabled>确认核对并激活工作簿</button>
+          <p class="lib-status" id="activateStatus" role="status" aria-live="polite"></p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="portal-section" id="library-preview" aria-labelledby="previewTitle">
+      <div class="portal-section-head">
+        <h2 id="previewTitle">差异 / 工序 / BOM 核对</h2>
+        <p id="previewSub">预览后在此逐项核对，确认无误再到右侧激活。</p>
+      </div>
+      <div class="portal-card lib-empty" id="previewEmpty">
+        <strong>尚未预览</strong>
+        <p>在上方选择计划版本、BOM 版本与工作表，点击“预览差异”。这里会显示新增、移除、变更、未解决项，以及可查询的工序和 BOM 行。</p>
+      </div>
+      <div id="previewPanel" hidden>
+        <div class="portal-card lib-preview-top">
+          <div>
+            <span class="lib-badge" id="previewTrain">—</span>
+            <span class="lib-badge lib-badge-plan" id="previewPlan">—</span>
+            <span class="lib-badge lib-badge-bom" id="previewBom">—</span>
+          </div>
+          <div class="lib-hash">
+            <span>preview_hash</span>
+            <code id="previewHash">—</code>
+          </div>
+        </div>
+
+        <div class="lib-diff-grid" aria-label="差异统计">
+          <article class="lib-diff-card added"><span>新增</span><strong id="diffAdded">0</strong><em>计划/BOM 新增项</em></article>
+          <article class="lib-diff-card removed"><span>移除</span><strong id="diffRemoved">0</strong><em>本次不再包含</em></article>
+          <article class="lib-diff-card changed"><span>变更</span><strong id="diffChanged">0</strong><em>数量或映射变化</em></article>
+          <article class="lib-diff-card unresolved"><span>未解决</span><strong id="diffUnresolved">0</strong><em>需调整 JSON 后重预览</em></article>
+        </div>
+
+        <div class="lib-preview-grid">
+          <div class="portal-card">
+            <div class="lib-card-head">
+              <h3>差异明细</h3>
+              <span class="lib-muted" id="diffTotalLabel">共 0 项</span>
+            </div>
+            <div class="lib-diff-lists" id="diffLists"></div>
+          </div>
+          <div class="portal-card">
+            <div class="lib-card-head">
+              <h3>核对工序</h3>
+              <span class="lib-muted" id="opsCount">0 项</span>
+            </div>
+            <div class="lib-table-wrap lib-table-scroll" tabindex="0" role="region" aria-label="核对工序列表">
+              <table class="lib-table">
+                <caption class="lib-sr-only">预览返回的工序目录</caption>
+                <thead><tr><th scope="col">工序</th><th scope="col">来源</th><th scope="col">区域 / 工位</th><th scope="col">分类</th></tr></thead>
+                <tbody id="opsBody"><tr><td colspan="4" class="lib-muted">暂无工序</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="portal-card lib-bom-card">
+          <div class="lib-card-head">
+            <h3>BOM 查询</h3>
+            <div class="lib-bom-tools">
+              <span class="lib-muted" id="bomCount">0 行</span>
+              <label class="lib-search">
+                <span class="lib-sr-only">搜索 BOM 行</span>
+                <input id="bomSearch" type="search" placeholder="按名称、编码、单位搜索" autocomplete="off">
+              </label>
+            </div>
+          </div>
+          <div class="lib-table-wrap lib-table-scroll" tabindex="0" role="region" aria-label="BOM 行列表">
+            <table class="lib-table">
+              <caption class="lib-sr-only">预览返回的 BOM 行</caption>
+              <thead><tr><th scope="col">名称</th><th scope="col">编码</th><th scope="col">单位</th><th scope="col">数量（原始）</th><th scope="col">层级</th></tr></thead>
+              <tbody id="bomBody"><tr><td colspan="5" class="lib-muted">暂无 BOM 行</td></tr></tbody>
+            </table>
+          </div>
+          <p class="lib-status" id="bomStatus" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="portal-section" id="library-bindings" aria-labelledby="bindingsTitle">
+      <div class="portal-section-head">
+        <h2 id="bindingsTitle">已激活绑定</h2>
+        <p>每条绑定对应一个车号、批次和计划/BOM 工作表，可直接进入当日排期继续选用。</p>
+      </div>
+      <div class="portal-card">
+        <div class="lib-table-wrap" tabindex="0" role="region" aria-label="已激活绑定列表">
+          <table class="lib-table lib-card-table">
+            <caption class="lib-sr-only">已激活的计划与 BOM 版本绑定</caption>
+            <thead>
+              <tr><th scope="col">车号</th><th scope="col">批次</th><th scope="col">计划表</th><th scope="col">BOM 表</th><th scope="col">source_id</th><th scope="col">排期</th></tr>
+            </thead>
+            <tbody id="bindingsBody"><tr><td colspan="6"><span class="portal-skeleton lib-skeleton"></span></td></tr></tbody>
+          </table>
+        </div>
+        <p class="lib-status" id="bindingsNote" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="portal-section lib-advanced-section" id="library-status" aria-labelledby="dataTitle">
+      <details class="lib-advanced">
+        <summary>
+          <span class="lib-advanced-title" id="dataTitle" role="heading" aria-level="2">高级数据库维护</span>
+          <span class="lib-advanced-sub">数据库统计 · 备份还原 · 仅供排查或迁移</span>
+        </summary>
+        <div class="lib-advanced-body">
+          <p class="lib-advanced-warning">仅在需要排查数据库或创建备份时展开；日常上传、配对、预览与激活无需进入此面板。备份只复制当前 SQLite 数据文件，不改动已有进度；还原/迁移类操作请由管理员执行。</p>
+          <div class="portal-card">
+            <div class="lib-status-grid">
+              <div class="lib-stat"><span>数据库路径</span><strong id="dbPath" title="">读取中…</strong></div>
+              <div class="lib-stat"><span>架构版本</span><strong id="dbSchema">—</strong></div>
+              <div class="lib-stat"><span>文件大小</span><strong id="dbSize">—</strong></div>
+              <div class="lib-stat"><span>更新时间</span><strong id="dbUpdated">—</strong></div>
+            </div>
+            <div class="lib-backup-row">
+              <div>
+                <h4>备份记录</h4>
+                <p class="lib-hint">备份名来自 /api/data/backup 返回；新建备份不会触发数据迁移。</p>
+              </div>
+              <button id="backupBtn" class="portal-btn" type="button">立即创建备份</button>
+            </div>
+            <ul class="lib-backup-list" id="backupList"><li class="lib-muted">读取中…</li></ul>
+            <p class="lib-status" id="dataStatus" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <footer class="lib-footer">
+      <span>资料库入口</span>
+      <a href="/parameters">参数配置</a>
+      <a href="/daily-plan">当日多车排期</a>
+      <a href="/map-editor">场地图纸 / 点位</a>
+      <a href="/foundation">返回基础信息导入</a>
+    </footer>
+  </main>
+
+  <dialog class="lib-dialog" id="activateDialog" aria-labelledby="dialogTitle" aria-describedby="dialogLead">
+    <form method="dialog" class="lib-dialog-body">
+      <h2 id="dialogTitle">二次确认：核对并激活计划 / BOM 工作簿</h2>
+      <p id="dialogLead">激活会把本次核对通过的计划 / BOM 版本登记到本地数据库，并绑定到该车号与检修批次；不会移动或停放车辆，也不占用 A/B 车位。请再次核对以下内容。</p>
+      <dl class="lib-kv lib-dialog-kv">
+        <dt>车号 / 批次</dt><dd id="dialogTrain">—</dd>
+        <dt>计划</dt><dd id="dialogPlan">—</dd>
+        <dt>BOM</dt><dd id="dialogBom">—</dd>
+        <dt>批次</dt><dd id="dialogBatch">—</dd>
+        <dt>差异</dt><dd id="dialogDiff">—</dd>
+        <dt>preview_hash</dt><dd><code id="dialogHash">—</code></dd>
+      </dl>
+      <p class="lib-note">确认后立即调用 <code>/api/library/activate</code>；如预览后文件或映射已变化，请取消并重新预览。</p>
+      <div class="lib-dialog-actions">
+        <button id="cancelActivate" class="portal-btn" value="cancel" type="submit">取消</button>
+        <button id="confirmActivate" class="portal-btn primary" value="confirm" type="button">确认激活工作簿</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

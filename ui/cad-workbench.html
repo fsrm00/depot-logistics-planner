@@ -1,0 +1,119 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>图纸整理 · 物流规划</title><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/cad-workbench.css"><link rel="stylesheet" href="/portal.css"><script src="/portal-nav.js" defer></script></head><body>
+
+
+
+
+
+<header><div class="brand"><span class="brand-icon">▱</span><div><small>物流规划 / 图纸准备</small><h1>把 CAD 图纸整理成场地</h1></div></div><div class="header-actions"><button id="showAdvanced">高级工具</button><a class="nav-link" href="/map-editor">← 打开画板</a></div></header>
+
+
+
+
+
+<section class="drawing-bar"><div><strong id="currentDrawingName">尚未选择图纸</strong><span id="drawingScope">从一份 DWG 或 DXF 开始，原文件始终保留。</span></div><button id="chooseDrawing" class="primary">选择 DWG 图纸</button></section>
+
+
+
+
+
+<p id="status" role="status">点击“选择 DWG 图纸”，选定后再开始读取。</p>
+
+
+
+
+
+<section id="pendingCard" class="pending-card" hidden><div><strong id="pendingName"></strong><p id="pendingFacts"></p><p id="pendingWarn"></p></div><button id="extractDrawing" class="primary">开始读取图纸</button><button id="cancelSelection">取消选择</button></section>
+
+
+
+
+
+<section id="readProgress" class="pending-card" hidden><div><strong>正在读取图纸</strong><p id="extractionStatus" role="status"></p></div><button id="cancelSource">取消读取</button></section>
+
+
+
+
+
+<main class="simple-workspace"><section class="visuals"><div id="emptyView" class="empty-view"><div class="drawing-symbol">▱</div><h2>先选一张图纸</h2><p>选择文件 → 读取预览 → 检查与修正 → 生成画板</p><p class="hint">已有处理进度可在“高级工具”中恢复。</p></div><div id="drawingViews" class="view" hidden><div class="view-toolbar"><div class="view-tabs"><button id="viewBefore" class="active">原图 / 修改前</button><button id="viewAfter">整理后</button></div><button id="openLayers">图层概览与整合</button><button id="showChecks">检查与修正 ↓</button><label>放大<input type="range" id="zoom" min="1" max="6" value="1" step="0.25"></label></div><p id="layerStats" class="layer-stats"></p><div id="layerSelectionBar" class="layer-selection-bar" hidden><p id="selectedLayersInfo" class="hint"></p><div id="selectedLayerChips" class="selected-layer-chips"></div><p id="hiddenLayerSelectionNote" class="layer-warning"></p><label>混用层可按实体类型拆分<select id="layerEntityType"><option value="">全部实体类型</option></select></label>
+
+<div class="layer-tools"><button id="isolateLayers">仅看勾选</button><button id="compareLayers">同窗对照</button><button id="fitLayerSelection">定位组合</button><button id="showAllLayers">显示全图</button></div></div><p id="viewNote" class="hint"></p><div id="beforeView" class="scroll"><canvas id="beforeCanvas" width="1000" height="500"></canvas></div><section id="fittingPanel" class="fitting-panel" aria-label="选择拟合图层" hidden><strong>选择拟合图层</strong><div id="fittingOptions"></div><p id="fittingMissing" class="hint"></p><label>导入到物流系统<select id="fittingMode"><option value="native">可编辑对象草稿</option><option value="reference">矢量参考底图</option></select></label><div class="layer-tools fitting-actions"><button id="exportFitting" disabled>导出所选拟合图层</button><button id="generateFitting" class="primary" disabled>生成并检查系统对象</button></div><p class="hint fitting-hint">处置流自动把墙线和双边线之间的通道转为原生格子，设备与位置点转为标注。先保存脚本输出，再由 Agent 对输出图纸整改。</p><p id="nativeImportSummary" class="hint" role="status"></p></section><div id="afterView" class="scroll" hidden><canvas id="afterCanvas" width="1000" height="500"></canvas></div><p class="view-caption"><span id="beforeCount"></span><span id="afterCount"></span><span id="changeHint"></span></p></div><details id="cleanDetails" class="view" hidden><summary>查看整理变化</summary><div id="merges"></div></details></section>
+
+
+
+
+
+<aside class="controls"><section id="layerExplorer" class="review-card" hidden><div class="layer-panel-head"><button id="backToLayerDrawing">回到图面 ↑</button><h2>先看图，再整合图层</h2><button id="closeLayers">用途与生成设置</button></div><p id="layerTotals" class="hint"></p><p id="layerGeometryWarning" class="layer-warning"></p>
+
+<label>搜索图层、文字或块名<input id="layerSearch" type="search" placeholder="例如：墙、COLUMN、单柱压力机"></label>
+
+<div class="layer-tools"><button id="selectLayerPage">勾选筛选结果</button><button id="clearLayerSelection">清空勾选</button></div>
+
+<div class="layer-tools"><button id="exportCheckedRawLayers" type="button">原封不动导出勾选层</button><button id="applyCheckedRawLayers" type="button" class="primary">勾选原层叠加到画板</button></div>
+
+<a id="layerOpenBoardAfterOverlay" class="nav-link" href="/map-editor" hidden>← 返回画板查看叠加效果</a>
+
+<p id="layerRawOverlayStatus" class="hint" role="status"></p>
+
+<div id="layerList" class="layer-list" role="group" aria-label="源图层概览"></div><div class="layer-tools"><button id="prevLayers">上一页</button><span id="layerPageInfo"></span><button id="nextLayers">下一页</button></div>
+
+<p class="hint">缩略图为抽样；主画布显示完整已提取几何。无几何或未展开块需回查 CAD。</p>
+
+<details id="layerGroupEditor" open><summary>整合为工作组</summary><label>组名<input id="workingGroupName" placeholder="例如：墙体候选组"></label><label>本组处置<select id="layerDisposition"><option value="review">待确认 · 先整理分组</option><option value="keep">保留待核</option><option value="reference">作为参考</option><option value="exclude">排除本次处理</option></select></label><label>保留组的用途（可稍后确定）<select id="layerPurpose"><option value="">保持原用途</option><option value="ground">地面范围候选</option><option value="wall">墙体候选</option><option value="column">柱轮廓候选</option><option value="obstacle">障碍候选</option><option value="reference">普通参考</option><option value="wall_reference">墙参考线</option><option value="aisle_reference">通道参考线</option></select></label><label>图面依据／排除原因<textarea id="layerPlanBasis" rows="2" placeholder="记录查看位置、图形含义及未解决的问题"></textarea></label><p id="layerApplySummary" class="layer-warning"></p><label class="check"><input id="layerVisualCheck" type="checkbox">我已查看本组图面，并确认这次处置</label><p class="hint">工作组保留原层和源ID；用途为候选，正式场地仍需逐项复核。缺几何内容不能用空白预览作为排除依据。</p><button id="applyLayerGroup" class="primary">应用整合</button><button id="undoLayerGroup">撤销上次整合／修改</button><button id="clearLayerPlan">恢复勾选层的原安排</button></details>
+
+<details id="workingGroups"><summary>已整合工作组 <span id="workingGroupCount"></span></summary><div id="workingGroupList"></div></details>
+
+<details id="agentLayerReview"><summary>让 Agent 审查图层</summary><p class="hint">导出统计、文字与块名样本、来源句柄和抽样图册。规则候选仅供审查；尚未自动调用外部模型。</p><button id="exportLayerReview">导出 Agent 审查资料与图册</button><button id="downloadLayerReview">下载审查 JSON</button><p id="layerReviewPaths" class="hint"></p><label>载入 Agent 建议 JSON<input id="layerProposalFile" type="file" accept=".json"></label><label>或直接粘贴建议 JSON<textarea id="layerProposalText" rows="3" placeholder="粘贴 Agent 返回的 CadLayerProposal"></textarea></label><button id="loadLayerProposal">校验并查看建议</button><div id="layerProposalList"></div></details></section><section id="rawOverlayCard" class="review-card" hidden><h2>DWG 原封不动导出叠加图层</h2><p id="rawOverlayHint" class="hint">跳过规则筛选与几何合并，按当前比例与原点原封不动导出原始 DWG 图层；可直接叠加到画板用于场地复刻，不改动已绘地形与分区。</p><label>导出模式<select id="rawOverlayMode"><option value="full_original">完全原图（全块展开高清底图，零丢失）</option><option value="vector_layers" selected>原始 DWG 矢量分层（含股道/设备，可逐层开关）</option></select></label><label>导出范围<select id="rawOverlayScope"><option value="all">全部原始图层（原封不动）</option><option value="selected">仅图层概览中勾选的图层（0 层）</option></select></label><label class="check"><input type="checkbox" id="rawOverlayIncludeHidden">包含 DWG 中关闭/冻结的图层（如轨道控制线、参观路线等）</label><label id="rawOverlayFromDxfRow" class="check" hidden><input type="checkbox" id="rawOverlayFromDxf" checked>从原 DXF 展开全部图块与图层（保留股道、设备等块内图形）</label><div class="layer-tools"><button id="exportRawOverlay" type="button">导出原始 DWG 图层（JSON）</button><button id="applyRawOverlayToBoard" type="button" class="primary">直接叠加到当前画板</button></div><a id="openBoardAfterOverlay" class="nav-link" href="/map-editor" hidden>← 返回画板查看叠加效果</a><p id="rawOverlayStatus" class="hint" role="status"></p><div id="rawOverlayPreviewWrap" class="raw-overlay-preview" hidden><img id="rawOverlayPreview" alt="完全原图叠加预览"></div></section>
+
+
+
+
+
+<section class="review-card"><h2>检查与修正</h2><p id="workspaceHelp">选好图纸后，这里会告诉你有哪些内容需要核对。</p><div id="taskList"></div></section>
+
+
+
+
+
+<section id="quickEdit" class="review-card" hidden><h2>这部分是什么？</h2><label>先选择图层<select id="layer"><option value="">选择一个图层</option></select></label><p id="selectionScope" class="hint">也可以点击图形选择对象。</p><label>用途<select id="label"></select></label><label>核对依据<input id="basis" placeholder="例如：已对照原图确认是墙；或说明为什么排除"></label><label class="check"><input type="checkbox" id="confirmUse">这一用途已经核实（正式场地需要）</label><button id="applyUse" class="primary">应用用途</button><button id="undoEdit">撤销上次修改</button><p id="applyHint" class="hint">仅修改你明确调整的字段。</p></section>
+
+
+
+
+
+<section id="outputCard" class="review-card" hidden><h2>准备生成什么？</h2><label>画板用途<select id="outputKind"><option value="reference">参考底图 · 继续补绘和核对</option><option value="formal">正式场地 · 使用已核实地形</option></select></label><p id="outputHelp" class="hint">参考底图保留原图线条，不自动认定可通行区域。</p><div id="agentSettings" hidden><label>审查用途<select id="reviewPurpose"><option value="layout">场地底稿</option><option value="transport">运输场地</option></select></label><label>要核对的范围、出入口或运输线路<textarea id="reviewRequirements" rows="2" maxlength="2000"></textarea></label></div><div id="agentReviewPanel" hidden><p id="agentStatus" class="hint" role="status"></p><button id="downloadAgentReview">导出整图审查资料</button><label>Agent 判定 JSON<input id="agentDecisionFile" type="file" accept=".json,application/json"></label><button id="applyAgentReview">载入判定</button></div><label id="formalReview" class="check" hidden><input id="visualReviewed" type="checkbox">已核对比例、地形用途和关键位置</label><p id="summary"></p><p id="outputPath" class="hint"></p></section></aside></main>
+
+
+
+
+
+<details id="advancedPanel" class="advanced-panel"><summary>高级工具与处理资料</summary><nav class="step-nav" aria-label="高级工具"><button data-step="0">文件与恢复</button><button data-step="1">对象与分组</button><button data-step="2">比例与范围</button><button data-step="3">转换报告</button></nav>
+
+
+
+
+
+<fieldset id="loadStep" class="step-panel"><legend>文件与恢复</legend><details id="fallbackFiles"><summary>备用选图：文件上传或本机路径</summary><label>本机 DWG / DXF 完整路径<input id="drawingPath" type="text" placeholder="D:\图纸\车间.dwg" autocomplete="off"></label><p id="inputReason"></p><label>浏览器文件上传<input id="drawingFile" type="file" accept=".dwg,.dxf"></label></details><label class="check"><input id="reuseRecipe" type="checkbox" checked>同一图纸可复用历史范围和规则</label><p id="engineInfo" class="hint"></p><label>恢复处理项目<input id="bundleFile" type="file" accept=".json"></label><button id="loadBundle">打开处理项目</button><details id="resumeOptions"><summary>从现有中间文件开始</summary><label>实体清单<input id="inventoryFile" type="file" accept=".json"></label><label>对应映射规则<input id="mappingFile" type="file" accept=".json"></label><button id="loadPair">载入清单与规则</button><label>归并前标准图形<input id="standardFile" type="file" accept=".json"></label><button id="loadStandard">载入标准图形</button></details><button id="example">恢复示范车间历史成果</button><p id="projectInfo"></p><button id="save">保存处理项目</button><button id="downloadBundle" disabled>下载已保存项目</button><p id="savePath" class="hint"></p></fieldset>
+
+
+
+
+
+<fieldset id="editStep" class="step-panel" hidden><legend>对象与归并设置</legend><div class="row"><label>实体类型<select id="kind"><option value="">全部类型</option></select></label><label>复核状态<select id="reviewFilter"><option value="">全部状态</option><option value="pending">待核</option><option value="candidate">候选</option><option value="confirmed">已确认</option></select></label></div><label>名称、句柄或分组<input id="search" type="search"></label><div class="row"><button id="prev">上一页</button><span id="pageInfo"></span><button id="next">下一页</button></div><div class="entity-list"><table><thead><tr><th>实体 / 图层</th><th>用途 / 状态</th><th>归并组</th></tr></thead><tbody id="items"></tbody></table></div><pre id="selectedInfo"></pre><label>复核状态<select id="review"><option value="">保持原值</option><option value="pending">待核</option><option value="candidate">候选</option><option value="confirmed">已确认</option></select></label><label>名称<input id="name"></label><label>归并组<input id="group"></label><label class="check"><input id="clearGroup" type="checkbox">明确清除归并组</label><label>墙中心线宽度（米）<input id="width" type="number" min="0" step="any"></label><button id="editOne">应用到选中对象</button><button id="editFiltered">应用到当前筛选范围</button></fieldset>
+
+
+
+
+
+<fieldset id="calibrationStep" class="step-panel" hidden><legend>比例与输出范围</legend><label>项目名称<input id="projectName"></label><div class="row"><label>原点 X<input id="originX" type="number" step="any"></label><label>原点 Y<input id="originY" type="number" step="any"></label><label>米 / 原图单位<input id="scale" type="number" step="any"></label></div><div class="row"><label>宽（米）<input id="columns" type="number"></label><label>高（米）<input id="rows" type="number"></label></div><label>标定依据<input id="calibrationBasis"></label><label>独立尺寸定位<input id="checkRef"></label><div class="row"><label>图纸长度<input id="checkUnits" type="number" step="any"></label><label>实际米数<input id="checkMeters" type="number" step="any"></label><label>容差（米）<input id="checkTolerance" type="number" step="any"></label></div><button id="configure">应用标定调整</button></fieldset>
+
+
+
+
+
+<fieldset id="outputStep" class="step-panel" hidden><legend>转换与证据</legend><button id="process">重新整理并对照</button><ul id="issues"></ul><button id="generate">仅生成视图文件</button><button id="activate">打开已生成视图</button><button id="downloadReport" disabled>下载完整转换报告</button><p class="hint">下方仅预览前 20,000 个字符；完整报告保留全部来源、映射和清洗记录。</p><pre id="report"></pre></fieldset></details>
+
+
+
+
+
+<button id="previousStep" hidden>上一步</button><footer class="action-bar"><div><strong id="stepTitle">选择一份图纸</strong><span id="actionHint">原件保持不变，选定后再确认读取。</span></div><button id="saveQuick">保存进度</button><button id="primaryAction" class="primary">选择 DWG 图纸</button></footer><script src="/cad-workbench.js"></script><script src="/cad-simple.js"></script><script src="/cad-layers.js"></script><script src="/cad-output-repair.js"></script></body></html>

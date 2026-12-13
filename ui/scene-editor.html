@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>C101 场景与求解 · 物流规划</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/portal.css">
+<script src="/portal-nav.js" defer></script>
+<style>
+  :root {
+    --bg-app: #f1f5f4; --bg-surface: #ffffff; --bg-subtle: #f7faf9; --bg-muted: #eef3f1;
+    --border: #d5e0dc; --text: #162426; --text-secondary: #435759; --text-muted: #647779;
+    --accent: #0f766e; --accent-hover: #0c5e58; --accent-soft: #e6f4f1; --accent-soft-border: #8ec9c0;
+    --radius-sm: 6px; --radius-md: 10px; --radius-pill: 999px; --shadow-sm: 0 1px 2px rgba(15,23,42,.04);
+    --font-sans: "Microsoft YaHei UI","PingFang SC","Segoe UI",system-ui,sans-serif;
+    --font-mono: "Cascadia Mono","Consolas",ui-monospace,monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font-sans); background: var(--bg-app); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; font-size: 13px; }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .42; cursor: not-allowed; }
+  input, select { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text); }
+  .nav-link { display: inline-flex; align-items: center; color: var(--text-secondary); text-decoration: none; padding: 6px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .nav-link:hover { background: var(--accent-soft); border-color: var(--accent-soft-border); color: var(--accent); }
+  header.topbar {
+    min-height: 64px;
+    padding: 8px 18px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-icon {
+    background: var(--accent);
+    color: #fff;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    font-size: 17px;
+    border-radius: 9px;
+    flex: none;
+    box-shadow: 0 2px 6px rgba(15, 118, 110, .22);
+  }
+  .brand strong { font-size: 16px; display: block; line-height: 1.3; }
+  .brand small { display: block; font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+  .top-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .top-actions button { padding: 6px 11px; font-size: 12px; }
+  #status {
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-muted);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+  }
+  main.scene-main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 14px;
+    padding: 14px 18px;
+    align-items: start;
+  }
+  .canvas-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .canvas-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 10px;
+    box-shadow: var(--shadow-sm);
+  }
+  canvas {
+    background: var(--bg-subtle);
+    width: 100%;
+    height: min(72vh, 720px);
+    min-height: 360px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    display: block;
+    touch-action: none;
+  }
+  #message {
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    box-shadow: var(--shadow-sm);
+  }
+  aside.scene-aside {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .panel-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    box-shadow: var(--shadow-sm);
+  }
+  .panel-card h2, .panel-card > strong, fieldset legend {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0 0 6px;
+  }
+  fieldset {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    padding: 12px 16px 14px;
+    margin: 0;
+    box-shadow: var(--shadow-sm);
+  }
+  legend { padding: 0 6px; }
+  label { display: block; font-size: 12px; color: var(--text-muted); margin: 9px 0 4px; }
+  input, select { width: 100%; padding: 6px 8px; font-size: 12px; }
+  button { padding: 7px 11px; font-size: 12px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .btn-row button, .btn-row a { flex: 1 1 auto; text-align: center; }
+  .btn-stack { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .btn-stack button, .btn-stack a { width: 100%; text-align: center; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  small { display: block; line-height: 1.65; color: var(--text-muted); font-size: 11px; margin: 4px 0; }
+  #coordinates {
+    font: 12px var(--font-mono);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 6px 8px;
+    margin-top: 6px;
+    color: var(--text-secondary);
+  }
+  #workflowStatus {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font: 11px/1.6 var(--font-mono);
+    color: var(--text-secondary);
+    margin: 8px 0 0;
+  }
+  #openPlan {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 12px;
+  }
+  #openPlan:hover { background: var(--accent-hover); }
+  @media (max-width: 1020px) {
+    main.scene-main { grid-template-columns: 1fr; padding: 12px; }
+    canvas { height: 52vh; min-height: 300px; }
+  }
+  @media (max-width: 560px) {
+    header.topbar { padding: 8px 12px; }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+</style></head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon">◈</span>
+    <div>
+      <strong>C101 场景与求解</strong>
+      <small>案例载入 → routing_profile → 编译 → 求解 → 只读方案</small>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="status">就绪</span>
+    <a class="nav-link" href="/logistics">← 物流规划</a>
+    <button id="open">打开场景</button>
+    <input id="file" type="file" accept=".json" hidden>
+    <button id="undo">撤销</button>
+    <button id="redo">重做</button>
+  </div>
+</header>
+<main class="scene-main">
+  <section class="canvas-col">
+    <div class="canvas-card"><canvas id="canvas" aria-label="绘图场景节点画布"></canvas></div>
+    <div id="message" role="status"></div>
+  </section>
+  <aside class="scene-aside">
+    <section id="workflow" class="panel-card">
+      <strong>案例 → routing_profile → 编译 → 求解 → 方案</strong>
+      <div class="btn-stack">
+        <button id="loadC101" class="primary">载入 C101 绘图案例</button>
+        <button id="reloadDoc">重新载入当前文档（画墙保存后点此）</button>
+      </div>
+      <small>画墙闭环：① 到场地画板用<b>墙体 / 障碍笔刷</b>画好并<b>保存</b>；② 回到本页点「重新载入当前文档」；③ 下选 grid →「应用 routing_profile」；④ 保存场景；⑤ 编译 → 求解 → 打开只读方案。</small>
+      <label>路由模式<select id="routingMode"><option value="euclidean">euclidean（原欧氏 benchmark 流程）</option><option value="grid">grid（障碍四邻接 BFS）</option></select></label>
+      <label>每步抽象时间 travel_time_per_step（≥1 整数）<input id="gridStepTime" type="number" min="1" step="1" value="1"></label>
+      <div class="btn-stack">
+        <button id="applyRoutingProfile">应用 routing_profile（写命令，保存后生效）</button>
+      </div>
+      <small id="routingProfileStatus">—</small>
+      <div class="btn-stack">
+        <button id="compileScene">① 编译已保存场景</button>
+      </div>
+      <label>求解预算（秒，1–60）<input id="solveBudget" type="number" min="1" max="60" value="20"></label>
+      <div class="btn-stack">
+        <button id="solveScene" class="primary" disabled>② 求解并独立校验</button>
+        <a id="openPlan" hidden target="_blank" rel="noopener">③ 打开只读方案</a>
+        <button id="exportPlan" disabled>导出快照与结果（原文，保留数值表示）</button>
+      </div>
+      <label>重开已导出的方案文件<input id="importPlan" type="file" accept=".json"></label>
+      <pre id="workflowStatus">先载入或打开 C101 绘图场景。</pre>
+    </section>
+    <div class="panel-card">
+      <strong>场景节点（非求解结果）</strong>
+      <small>几何/属性均保存于同一个项目。单击选择、拖动节点整格移动；Esc 取消拖动。与旧工具共用 Editor、撤销和版本保护。</small>
+      <label>稳定节点ID<select id="nodes"></select></label>
+      <div id="coordinates"></div>
+      <div class="grid-2">
+        <label>接入格 col<input id="col" type="number" step="1"></label>
+        <label>接入格 row<input id="row" type="number" step="1"></label>
+      </div>
+      <div class="btn-row"><button id="moveNode">移动节点</button></div>
+      <label>需求（抽象单位，非kg）<input id="demand" type="number" step="1"></label>
+      <label>ready / due / service（抽象时间）</label>
+      <div class="grid-2" style="grid-template-columns:1fr 1fr 1fr">
+        <input id="ready" type="number" aria-label="ready_time">
+        <input id="due" type="number" aria-label="due_time">
+        <input id="service" type="number" aria-label="service_time">
+      </div>
+      <div class="btn-row"><button id="editNode">保存节点属性</button></div>
+      <label>新增 source_node_id（0..100，不得重复）<input id="newId" type="number" min="0" max="100" step="1" value="1"></label>
+      <div class="btn-row"><button id="addNode">在上述接入格新增节点</button></div>
+      <label>中文场景保存路径（projects内）<input id="savePath" value="Solomon_r3/中文绘图场景.json"></label>
+      <div class="btn-row"><button id="save" class="primary">保存场景</button></div>
+      <small>绘图 1m 格只是显示容器，数学坐标由场景逆变换，不能当现场米。红色仓库，蓝色客户，橙色为选中节点。</small>
+    </div>
+  </aside>
+</main>
+<script>
+const $=id=>document.getElementById(id),canvas=$('canvas'),ctx=canvas.getContext('2d');let state,token,selected='',drag=null,busy=false,view;
+const layout=()=>state.project.layout,scene=()=>layout().extensions?.solomon_scene;
+$('workflow').insertAdjacentHTML('afterend',`<fieldset id="sceneSettings"><legend>车队与坐标映射</legend>
+<small>同质车队；容量使用抽象需求单位。坐标映射改变编译坐标，不移动画布节点。应用后请保存并重新编译。</small>
+<label for="vehicleCount">车辆数（1–100）</label><input id="vehicleCount" type="number" min="1" max="100" step="1">
+<label for="vehicleCapacity">单车容量（正整数）</label><input id="vehicleCapacity" type="number" min="1" step="1">
+<label for="originX">原点 X（抽象坐标）</label><input id="originX" type="number" step="any">
+<label for="originY">原点 Y（抽象坐标）</label><input id="originY" type="number" step="any">
+<label for="offsetCol">原点列偏移（整数格）</label><input id="offsetCol" type="number" step="1">
+<label for="offsetRow">原点行偏移（整数格）</label><input id="offsetRow" type="number" step="1">
+<label for="cellsPerUnit">每抽象坐标单位对应格数（大于 0）</label><input id="cellsPerUnit" type="number" min="0" step="any">
+<button id="applySceneSettings">应用车队与坐标映射</button></fieldset>`);
+const settingKeys={vehicleCount:'vehicle_count',vehicleCapacity:'capacity',originX:'origin_x',originY:'origin_y',offsetCol:'offset_col',offsetRow:'offset_row',cellsPerUnit:'cells_per_unit'};
+function settingsFields(){const s=scene();$('sceneSettings').disabled=!s;if(!s)return;for(const [id,key] of Object.entries(settingKeys))$(id).value=(id==='vehicleCount'||id==='vehicleCapacity'?s.fleet:s.mapping)[key]}
+$('applySceneSettings').onclick=()=>run(async()=>{
+  const s=scene();if(!s)return;
+  const fleet={...s.fleet},mapping={...s.mapping};
+  for(const [id,key] of Object.entries(settingKeys)){
+    if($(id).value.trim()==='')throw Error('请完整填写车队和坐标映射参数');
+    const value=Number($(id).value);if(!Number.isFinite(value))throw Error('参数必须是有限数值');
+    (id==='vehicleCount'||id==='vehicleCapacity'?fleet:mapping)[key]=value;
+  }
+  await command('edit_solomon_settings',{fleet,mapping});
+  message('车队与坐标映射已更新，可撤销；请保存场景后重新编译。');
+});
+function message(text,error=false){$('message').textContent=text;$('message').style.color=error?'#b42318':'#214b3c'}
+async function api(route,data){const response=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Editor-Token':token},body:JSON.stringify({document_id:state.document_id,...data})});const result=await response.json();if(!response.ok){const error=Error(result.issue?.message||result.error);error.code=result.issue?.code;throw error}return result}
+function accept(next){state=next;const previous=selected;$('nodes').replaceChildren(...(scene()?.nodes||[]).map(node=>{const option=document.createElement('option');option.value=node.id;option.textContent=node.id+' / '+(node.role==='depot'?'仓库':'客户');return option}));settingsFields();selected=(scene()?.nodes||[]).some(node=>node.id===previous)?previous:(scene()?.nodes[0]?.id||'');$('nodes').value=selected;fields();draw();$('status').textContent=`版本 ${layout().revision} / ${state.dirty?'未保存':'已保存'} / ${(scene()?.nodes||[]).length} 节点`;$('undo').disabled=!state.can_undo;$('redo').disabled=!state.can_redo;window.refreshWorkflow?.()}
+async function run(operation){if(busy){message('上一个操作还在进行，请稍候再试。');return}busy=true;$('save').disabled=true;try{await operation()}catch(error){message(error.message,true)}finally{busy=false;$('save').disabled=false}}
+async function command(type,payload){const next=await api('command',{command:{command_id:crypto.randomUUID(),type,base_revision:layout().revision,payload},locked:[]});if(next.result.issues.length)throw Error(next.result.issues[0].message);accept(next);message('节点绘图命令已提交，可撤销。')}
+async function saveScene(){
+  const data={base_revision:layout().revision,path:$('savePath').value};
+  let next;
+  try{next=await api('save',data)}catch(error){
+    if(error.code!=='FILE_EXISTS')throw error;
+    if(!confirm('目标文件已存在：'+data.path+'。继续会覆盖该文件，是否覆盖保存？'))return message('已取消保存，目标文件未改动。');
+    next=await api('save',{...data,overwrite:true});
+  }
+  accept(next);message('保存成功：'+state.path);
+}
+function fields(){const node=scene()?.nodes.find(item=>item.id===selected),geometry=layout().annotations.find(item=>item.id===selected);if(!node||!geometry)return;$('col').value=geometry.anchor.col;$('row').value=geometry.anchor.row;$('demand').value=node.demand;$('ready').value=node.ready_time;$('due').value=node.due_time;$('service').value=node.service_time;const m=scene().mapping;$('coordinates').textContent=`原抽象坐标 x=${m.origin_x+(geometry.anchor.col-m.offset_col)/m.cells_per_unit}, y=${m.origin_y-(geometry.anchor.row-m.offset_row)/m.cells_per_unit}`}
+function draw(){if(!state)return;const width=canvas.clientWidth,height=canvas.clientHeight,dpr=devicePixelRatio||1;canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);const grid=layout().grid,scale=Math.min((width-70)/grid.columns,(height-70)/grid.rows);view={scale,x:(width-grid.columns*scale)/2,y:(height-grid.rows*scale)/2};ctx.clearRect(0,0,width,height);ctx.fillStyle='#f0f4f1';ctx.fillRect(view.x,view.y,grid.columns*scale,grid.rows*scale);drawTerrain(scale);ctx.strokeStyle='#ccd8d0';ctx.lineWidth=.5;ctx.beginPath();for(let col=0;col<=grid.columns;col++){ctx.moveTo(view.x+col*scale,view.y);ctx.lineTo(view.x+col*scale,view.y+grid.rows*scale)}for(let row=0;row<=grid.rows;row++){ctx.moveTo(view.x,view.y+row*scale);ctx.lineTo(view.x+grid.columns*scale,view.y+row*scale)}ctx.stroke();for(const node of scene()?.nodes||[]){const geometry=layout().annotations.find(item=>item.id===node.id),anchor=drag?.id===node.id?drag.anchor:geometry.anchor;const x=view.x+(anchor.col+.5)*scale,y=view.y+(anchor.row+.5)*scale;ctx.fillStyle=node.id===selected?'#e87915':node.role==='depot'?'#ce342d':'#2463b3';ctx.beginPath();ctx.arc(x,y,node.id===selected?5:3.5,0,Math.PI*2);ctx.fill();ctx.font='10px Microsoft YaHei';ctx.fillText(node.source_node_id,x+5,y-4)}ctx.fillStyle='#294b3c';ctx.font='13px Microsoft YaHei';const profile=layout().extensions?.routing_profile;const blockedView=getTerrainView();ctx.fillText('场景几何：'+(scene()?.nodes||[]).length+' 节点 / 路由 profile：'+(profile?profile.mode+'（每步'+profile.travel_time_per_step+'）':'euclidean（未配置）')+' / 非路线图',18,20);ctx.font='11px Microsoft YaHei';ctx.fillStyle='#52685f';ctx.fillText('地形地块：已铺 '+blockedView.cells+' 格，其中禁止(墙/障碍/场外) '+blockedView.blocked+' 格；通行仅 ground/aisle',18,36)}
+function hit(event){const rect=canvas.getBoundingClientRect();return {col:Math.floor((event.clientX-rect.left-view.x)/view.scale),row:Math.floor((event.clientY-rect.top-view.y)/view.scale)}}
+/* 地形地块（保存画板原值：terrain_types/cells；仅画非默认格，按 revision+视图缓存离屏画布） */
+let terrainCache=null,terrainKey='';
+function drawTerrain(scale){if(!state||!view)return;const key=[layout().revision,scale.toFixed(3),view.x.toFixed(1),view.y.toFixed(1),canvas.width,canvas.height].join('|');const dpr=devicePixelRatio||1;
+ if(!terrainCache||terrainKey!==key){const off=document.createElement('canvas');off.width=canvas.width;off.height=canvas.height;const c=off.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
+  const types={};(layout().terrain_types||[]).forEach(item=>types[item.id]=item);const fallback=layout().grid.default_terrain_id;const w=Math.max(1,scale);
+  for(const cell of layout().cells||[]){const type=types[cell.terrain_id];if(!type||type.id===fallback)continue;c.fillStyle=type.color||'#e5e7eb';c.fillRect(view.x+cell.col*scale,view.y+cell.row*scale,w,w)}
+  terrainCache=off;terrainKey=key}
+ ctx.drawImage(terrainCache,0,0,canvas.width/dpr,canvas.height/dpr)}
+window.getTerrainView=()=>({revision:layout().revision,terrainTypes:layout().terrain_types||[],
+ cells:(layout().cells||[]).length,
+ blockedKinds:['wall','obstacle','outside'],
+ blocked:(()=>{const types={};(layout().terrain_types||[]).forEach(t=>types[t.id]=t);
+   return (layout().cells||[]).filter(c=>['wall','obstacle','outside'].includes((types[c.terrain_id]||{}).kind)).length})(),
+ profile:layout().extensions?.routing_profile||null});
+canvas.addEventListener('pointerdown',event=>{if(busy||event.button!==0)return;const point=hit(event),geometry=layout().annotations.find(node=>node.anchor.col===point.col&&node.anchor.row===point.row);if(!geometry)return;selected=geometry.id;$('nodes').value=selected;fields();drag={id:selected,anchor:{...geometry.anchor},original:{...geometry.anchor}};canvas.setPointerCapture(event.pointerId);draw()});
+canvas.addEventListener('pointermove',event=>{if(drag){drag.anchor=hit(event);draw()}});
+canvas.addEventListener('pointerup',()=>{if(!drag)return;const move=drag;drag=null;draw();if(move.anchor.col!==move.original.col||move.anchor.row!==move.original.row)run(()=>command('move_solomon_node',{id:move.id,anchor:move.anchor}))});
+canvas.addEventListener('pointercancel',()=>{drag=null;draw()});document.addEventListener('keydown',event=>{if(event.key==='Escape'){drag=null;draw();message('拖动已取消，场景未修改。')}});
+$('nodes').onchange=()=>{selected=$('nodes').value;fields();draw()};$('moveNode').onclick=()=>run(()=>command('move_solomon_node',{id:selected,anchor:{col:Number($('col').value),row:Number($('row').value)}}));
+const properties=()=>({demand:Number($('demand').value),ready_time:Number($('ready').value),due_time:Number($('due').value),service_time:Number($('service').value)});
+$('editNode').onclick=()=>run(()=>command('edit_solomon_node',{id:selected,attributes:properties()}));$('addNode').onclick=()=>run(()=>{const source=Number($('newId').value);return command('add_solomon_node',{node:{id:'C101:N'+String(source).padStart(3,'0'),text:source+' 节点',anchor:{col:Number($('col').value),row:Number($('row').value)},attributes:{source_node_id:source,role:source===0?'depot':'customer',...properties()}}})});
+$('open').onclick=()=>{$('file').value='';$('file').click()};$('reloadDoc').onclick=()=>run(async()=>{const response=await fetch('/api/state');const initial=await response.json();token=initial.token;accept(initial);message('已重新载入当前文档（含画板保存的墙/障碍与 routing_profile）。')});$('file').onchange=()=>run(async()=>{const file=$('file').files[0];if(file){accept(await api('open',{content:await file.text()}));message('已从场景文件打开：'+file.name)}});
+$('save').onclick=()=>run(saveScene);for(const action of ['undo','redo'])$(action).onclick=()=>run(async()=>{const next=await api(action,{locked:[]});if(next.result.issues.length)throw Error(next.result.issues[0].message);accept(next);message(action==='undo'?'已撤销':'已重做')});
+window.getSceneView=()=>({...view,selected,revision:layout().revision,annotations:layout().annotations});new ResizeObserver(draw).observe(canvas);(async()=>{const response=await fetch('/api/state');const initial=await response.json();token=initial.token;accept(initial);message(scene()?'请选择节点或拖动整格移动。':'请打开r3绘图场景文件。')})();
+</script><script src="/workflow.js"></script></html>

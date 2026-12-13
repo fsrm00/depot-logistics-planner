@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>运输参数版本 · 物流规划系统</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/portal.css">
+  <link rel="stylesheet" href="/parameters.css">
+  <style>
+    .parameters-engine-hint {
+      margin: 2px 0 0;
+      padding: 8px 10px;
+      border: 1px solid var(--ok-border, #a9d9b9);
+      border-radius: 8px;
+      background: var(--ok-bg, #e7f6ec);
+      color: var(--ok-fg, #146c35);
+      font-size: 12px;
+      line-height: 1.65;
+    }
+    .parameters-engine-hint.is-warn {
+      border-color: var(--warn-border, #eed096);
+      background: var(--warn-bg, #fef5e7);
+      color: var(--warn-fg, #9a5b00);
+    }
+    .parameters-engine-hint[hidden] { display: none; }
+    .parameters-pick-hint { margin-top: 4px; }
+    @media (max-width: 760px) {
+      .parameters-table-scroll { overflow-x: visible; }
+      .parameters-vehicle-table { min-width: 0; }
+      .parameters-vehicle-table thead { display: none; }
+      .parameters-vehicle-table,
+      .parameters-vehicle-table tbody,
+      .parameters-vehicle-table tr,
+      .parameters-vehicle-table td { display: block; width: 100%; }
+      .parameters-vehicle-table tr {
+        margin-bottom: 8px;
+        padding: 8px 10px;
+        border: 1px solid var(--border, #d5e0dc);
+        border-radius: 8px;
+        background: var(--bg-surface, #fff);
+      }
+      .parameters-vehicle-table td { padding: 3px 0; border: 0; }
+      .parameters-vehicle-table td::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 2px;
+        color: var(--text-muted, #647779);
+        font-size: 10px;
+      }
+      .parameters-vehicle-table input,
+      .parameters-vehicle-table .parameters-vehicle-id { min-width: 0; }
+      .parameters-vehicle-table td:last-child::before { display: none; }
+      .parameters-vehicle-table td:last-child button { width: 100%; margin-top: 3px; }
+    }
+  </style>
+  <script src="/portal-common.js" defer></script>
+  <script src="/portal-nav.js" defer></script>
+  <script src="/parameters.js" defer></script>
+</head>
+<body class="portal-page parameters-page">
+  <main class="portal-shell">
+    <header class="domain-hero parameters-hero">
+      <div>
+        <p class="domain-kicker">运输参数 · PARAMETERS</p>
+        <h1>运输参数版本</h1><a class="portal-btn" href="#formCard">选择模板</a> <a class="portal-btn" href="#saveBtn">保存与应用</a>
+        <p>维护可复用的运输参数模板：选择模板、编辑地图与车队、另存为新版本，再带到当日多车排期。保存即新增版本，不改写历史版本。</p>
+      </div>
+      <div class="domain-cta parameters-hero-actions">
+        <a class="portal-btn" href="/daily-plan">返回当日多车排期</a>
+        <button id="reloadBtn" class="portal-btn" type="button">刷新版本库</button>
+      </div>
+      <div class="portal-datebar" role="group" aria-label="接口状态">
+        <span class="portal-stamp" id="sessionState">正在读取会话…</span>
+        <span class="portal-stamp" id="mapState">地图待读取</span>
+        <span class="portal-stamp" id="pointState">点位候选待读取</span>
+      </div>
+    </header>
+
+    <p id="pageAlert" class="parameters-alert" role="status" aria-live="polite" hidden></p>
+
+    <section class="portal-section" aria-labelledby="libraryTitle">
+      <div class="portal-section-head">
+        <h2 id="libraryTitle">已保存版本</h2>
+        <p>载入历史版本继续编辑，或直接应用到当日多车排期。</p>
+      </div>
+      <div class="portal-card parameters-library">
+        <div class="parameters-toolbar">
+          <label class="parameters-search" for="versionSearch">搜索版本
+            <input id="versionSearch" type="search" placeholder="按名称或版本 ID 过滤" autocomplete="off">
+          </label>
+          <span class="parameters-meta" id="versionCount">正在读取…</span>
+        </div>
+        <div id="versionList" class="parameters-versions" aria-live="polite">
+          <p class="portal-note">正在读取参数版本…</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="editorTitle">
+      <div class="portal-section-head">
+        <h2 id="editorTitle">新建 / 编辑参数版本</h2>
+        <p>常用表单覆盖日计划实际使用的运输字段；其余字段在完整 JSON 中编辑并原样保留。</p>
+      </div>
+
+      <div class="parameters-editor-grid">
+        <div class="portal-card parameters-form-card" id="formCard">
+          <h3>① 模板与版本名称</h3>
+          <div class="parameters-field-row">
+            <label class="parameters-field" for="templateSelect">可复用模板
+              <select id="templateSelect">
+                <option value="synthetic">合成演示参数（synthetic）</option>
+                <option value="half_day">半日班次（4 小时）</option>
+                <option value="full_shift">整班 + 午休禁行</option>
+                <option value="empty">空模板（手工填写）</option>
+                <option value="saved">从已保存版本载入…</option>
+              </select>
+            </label>
+            <label class="parameters-field" for="versionName">新版本名称
+              <input id="versionName" type="text" maxlength="120" placeholder="例如：车间现场-5类9车-整班" autocomplete="off">
+            </label>
+            <label class="parameters-field parameters-field-narrow" for="scenarioKind">场景类型
+              <select id="scenarioKind">
+                <option value="synthetic">synthetic（合成演示）</option>
+                <option value="field">field（现场参数，仅保存，暂不支持求解）</option>
+              </select>
+            </label>
+          </div>
+          <div class="parameters-row">
+            <button id="applyTemplateBtn" class="portal-btn" type="button">套用模板</button>
+            <span class="parameters-hint" id="templateHint">套用模板会替换当前草稿，未保存内容不保留。</span>
+          </div>
+
+          <h3>② 参考地图与取送点</h3>
+          <div class="parameters-field-row">
+            <label class="parameters-field" for="mapSelect">参考地图（dbmap）
+              <select id="mapSelect">
+                <option value="">不用地图（合成距离）</option>
+              </select>
+            </label>
+            <label class="parameters-field" for="routingMode">道路模式
+              <select id="routingMode">
+                <option value="planned_roads">规划道路</option>
+                <option value="strict_ground_aisle">已铺地面与通道</option>
+              </select>
+            </label>
+            <label class="parameters-field" for="speedMps">车速（m/s）
+              <input id="speedMps" type="number" min="0.1" max="10" step="0.1" value="1.5">
+            </label>
+          </div>
+          <div class="parameters-field-row">
+            <label class="parameters-field" for="pickupName">统一取货点
+              <input id="pickupName" type="text" list="pointOptions" placeholder="可从下拉候选选择，也可手动输入" autocomplete="off">
+            </label>
+            <label class="parameters-field" for="deliveryName">默认送货点
+              <input id="deliveryName" type="text" list="pointOptions" placeholder="按作业区自动匹配时的兜底点" autocomplete="off">
+            </label>
+          </div>
+          <datalist id="pointOptions"></datalist>
+          <p class="parameters-hint" id="mapHint">取送点候选来自地图库当前点位（/api/delivery/presets 的 workstation / access_point / zone 名称）；候选只作输入提示，仍可手动填写，不会自动绑定不存在的点位。</p>
+          <details class="parameters-details">
+            <summary>地图不在列表？手动填写 dbmap 路径（未支持自动校验）</summary>
+            <div class="parameters-row">
+              <label class="parameters-field parameters-grow" for="mapManual">dbmap 路径
+                <input id="mapManual" type="text" placeholder="dbmap:&lt;哈希&gt;" autocomplete="off">
+              </label>
+              <button id="useManualMapBtn" class="portal-btn" type="button">使用该路径</button>
+            </div>
+          </details>
+
+          <h3>③ 时间窗与作业参数</h3>
+          <div class="parameters-field-row">
+            <label class="parameters-field" for="originS">班次开始
+              <input id="originS" type="text" inputmode="numeric" placeholder="HH:MM 或秒">
+            </label>
+            <label class="parameters-field" for="endS">班次结束
+              <input id="endS" type="text" inputmode="numeric" placeholder="HH:MM 或秒">
+            </label>
+            <label class="parameters-field" for="dueS">最晚送达
+              <input id="dueS" type="text" inputmode="numeric" placeholder="HH:MM 或秒">
+            </label>
+            <label class="parameters-field" for="releaseS">最早放行
+              <input id="releaseS" type="text" inputmode="numeric" placeholder="HH:MM 或秒">
+            </label>
+          </div>
+          <p class="parameters-hint">时间可使用 HH:MM 或秒数填写；留空表示不写入该字段（沿用模板/算法默认）。</p>
+          <div class="parameters-field-row">
+            <label class="parameters-field" for="loadS">装货时长（秒）
+              <input id="loadS" type="number" min="0" step="10">
+            </label>
+            <label class="parameters-field" for="unloadS">卸货时长（秒）
+              <input id="unloadS" type="number" min="0" step="10">
+            </label>
+            <label class="parameters-field" for="cargoMass">单车载荷（kg）
+              <input id="cargoMass" type="number" min="0" step="10">
+            </label>
+            <label class="parameters-check" for="lunchForbidden">
+              <input id="lunchForbidden" type="checkbox">
+              <span>午休 12:00–13:30 停运禁行</span>
+            </label>
+          </div>
+
+          <h3>④ 车队 vehicles</h3>
+          <div class="parameters-table-scroll">
+            <table class="parameters-table parameters-vehicle-table">
+              <thead>
+                <tr><th scope="col">车辆 / 车型</th><th scope="col">额定载重（kg）</th><th scope="col">车速（m/s）</th><th scope="col">待命点</th><th scope="col">操作</th></tr>
+              </thead>
+              <tbody id="vehicleBody">
+                <tr><td colspan="5" class="parameters-hint">尚未配置车辆；可套用模板或新增一行。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="parameters-row">
+            <button id="addVehicleBtn" class="portal-btn" type="button">新增车辆</button>
+            <span class="parameters-hint" id="vehicleHint">车辆 id 留空时按「车型_序号」生成，兼容 daily-plan 的 vehicles 结构。</span>
+          </div>
+          <div class="parameters-row parameters-row-split">
+            <label class="parameters-check" for="hourlyEvents">
+              <input id="hourlyEvents" type="checkbox">
+              <span>按小时生成物料事件（use_hourly_events）</span>
+            </label>
+            <label class="parameters-check" for="hourlyWindows">
+              <input id="hourlyWindows" type="checkbox">
+              <span>按小时拆时间窗（use_hourly_windows）</span>
+            </label>
+          </div>
+          <details class="parameters-details">
+            <summary>作业区接驳点、物料分级与备注：仅完整 JSON 编辑（常用表单未支持）</summary>
+            <p class="parameters-hint">zone_deliveries、tier_overrides、tool、notes 等字段随地图与物料分级变化，本页不做自动匹配；在右侧完整 JSON 中修改会被原样保留。</p>
+          </details>
+        </div>
+
+        <aside class="portal-card parameters-side">
+          <h3>⑤ 求解参数 solver</h3>
+          <div class="parameters-field-row parameters-field-stack">
+            <label class="parameters-field" for="solverEngine">求解引擎
+              <select id="solverEngine">
+                <option value="ortools_cpsat">ortools_cpsat（CP-SAT，推荐：支持并箱/合并送货）</option>
+                <option value="greedy_baseline">greedy_baseline（贪心基线对照，常规推荐 CP-SAT）</option>
+              </select>
+            </label>
+            <p class="parameters-engine-hint" id="solverEngineHint" role="status" aria-live="polite">
+              ortools_cpsat 支持并箱与合并送货约束，常规双列排产请使用该引擎。
+            </p>
+            <label class="parameters-field" for="solverTimeLimit">求解时限（秒）
+              <input id="solverTimeLimit" type="number" min="1" max="60" step="1" placeholder="留空使用引擎默认">
+            </label>
+            <label class="parameters-field" for="solverWorkers">并行线程 num_workers
+              <input id="solverWorkers" type="number" min="1" max="16" step="1" placeholder="默认 4">
+            </label>
+            <label class="parameters-check" for="solverGreedyHint">
+              <input id="solverGreedyHint" type="checkbox">
+              <span>使用贪心解作为提示（use_greedy_hint）</span>
+            </label>
+          </div>
+          <p class="parameters-hint">求解参数仅支持 engine（ortools_cpsat、greedy_baseline）、time_limit_s、use_greedy_hint、num_workers。greedy_baseline 可作快速基线或并箱回退对照（不追求合并优化与全局最优），常规排产建议选用 ortools_cpsat。其他引擎或字段未支持，保存时不会提交。</p>
+
+          <h3>⑥ 完整 JSON（overlay_params）</h3>
+          <label class="parameters-json-label" for="overlayJson">overlay_params 原文
+            <textarea id="overlayJson" rows="16" spellcheck="false" aria-describedby="jsonStatus"></textarea>
+          </label>
+          <p class="parameters-json-status" id="jsonStatus" role="status">正在初始化…</p>
+          <div class="parameters-row parameters-row-wrap">
+            <button id="syncFormBtn" class="portal-btn" type="button">从 JSON 同步表单</button>
+            <button id="formatJsonBtn" class="portal-btn" type="button">格式化</button>
+            <button id="copyJsonBtn" class="portal-btn" type="button">复制 JSON</button>
+          </div>
+
+          <h3>⑦ 保存并应用</h3>
+          <p class="parameters-hint">保存会创建新版本并保留旧版本；取得版本 ID 后即可应用到当日多车排期。</p>
+          <p class="parameters-summary" id="draftSummary">草稿尚未建立。</p>
+          <div class="parameters-row parameters-row-wrap">
+            <button id="saveBtn" class="portal-btn primary" type="button">另存为新版本</button>
+            <a id="applyLink" class="portal-btn parameters-apply" href="/daily-plan" aria-disabled="true" title="先保存或载入一个版本，取得版本 ID 后应用">应用到日计划</a>
+          </div>
+          <p class="parameters-save-status" id="saveStatus" role="status" aria-live="polite">先保存版本，再应用。</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="semanticsTitle">
+      <div class="portal-section-head">
+        <h2 id="semanticsTitle">字段语义与未支持项</h2>
+        <p>按 daily-plan.js 的 params() 与求解入参口径标注，避免把模板占位值当成现场实测。</p>
+      </div>
+      <div class="portal-card parameters-table-scroll">
+        <table class="parameters-table">
+          <thead>
+            <tr><th scope="col">字段</th><th scope="col">支持级别</th><th scope="col">说明</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>map_binding.map_path</code></td><td><span class="parameters-tag ok">常用表单</span></td><td>参考地图 dbmap:哈希；与取货点、送货点、routing_mode、speed_mps 一并写入。</td></tr>
+            <tr><td><code>pickup_name / delivery_name</code></td><td><span class="parameters-tag ok">常用表单</span></td><td>顶层字段与 map_binding 同名副本同步，兼容日计划 params()。</td></tr>
+            <tr><td><code>origin_s / end_s / due_s / release_s</code></td><td><span class="parameters-tag ok">常用表单</span></td><td>秒或 HH:MM；留空不写入该字段。</td></tr>
+            <tr><td><code>load_s / unload_s / cargo_mass_kg</code></td><td><span class="parameters-tag ok">常用表单</span></td><td>装卸秒数与单车载荷；模板值为估算，需现场核实。</td></tr>
+            <tr><td><code>vehicles[]</code></td><td><span class="parameters-tag ok">常用表单</span></td><td>id、type_id、capacity_kg、speed_mps、depot_name / depot_id；扩展字段原样保留。</td></tr>
+            <tr><td><code>lunch_break_forbidden</code></td><td><span class="parameters-tag ok">常用表单</span></td><td>勾选后班次按上午 0–14400s、下午 19800–34200s 拆分。</td></tr>
+            <tr><td><code>zone_deliveries / tier_overrides / tool / notes</code></td><td><span class="parameters-tag json">仅 JSON</span></td><td>常用表单未支持；JSON 中编辑并原样保留。</td></tr>
+            <tr><td><code>use_hourly_events / use_hourly_windows</code></td><td><span class="parameters-tag json">常用表单</span></td><td>开关直接写布尔值；未勾选时不写入字段。</td></tr>
+            <tr><td><code>solver.engine</code></td><td><span class="parameters-tag ok">支持</span></td><td>仅 ortools_cpsat、greedy_baseline；greedy_baseline 可作快速基线或并箱回退对照（不声明全局最优），常规排产建议 ortools_cpsat。</td></tr>
+            <tr><td><code>solver.time_limit_s / use_greedy_hint / num_workers</code></td><td><span class="parameters-tag ok">支持</span></td><td>留空的时限与线程数不提交，使用引擎默认。</td></tr>
+            <tr><td>地图点位自动匹配 / 时间窗自动推导 / 删除版本</td><td><span class="parameters-tag off">未支持</span></td><td>点位候选仅作输入提示，不自动绑定不存在的点位；时间窗自动推导与版本删除无接口约定。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

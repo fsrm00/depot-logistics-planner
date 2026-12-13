@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>基础信息导入 · 物流规划系统</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal-common.js" defer></script>
+  <script src="/portal-nav.js" defer></script>
+  <script src="/domain-page.js" defer></script>
+</head>
+<body class="portal-page domain-page" data-domain="foundation">
+  <main class="portal-shell">
+    <header class="domain-hero">
+      <div>
+        <p class="domain-kicker">资料准备 · FOUNDATION</p>
+        <h1>基础信息导入</h1><a class="portal-btn" href="/parameters">物流参数模板</a> <a class="portal-btn" href="/map-editor">地图库与场地编辑</a> <a class="portal-btn" href="/library">计划与 BOM 版本</a>
+        <p>核对 CAD 图纸、场地点位和计划/BOM 资料，为生产安排与物流规划提供依据。</p>
+      </div>
+      <div class="domain-cta">
+        <a class="domain-entry domain-entry-hero" href="/cad-workbench">
+          <strong>开始：CAD 导入整理</strong>
+          <span>提取图纸图层、核对比例与范围，生成场地系统视图。</span>
+          <em>立即开始 →</em>
+        </a>
+        <a class="portal-btn" href="/library">资料库与版本 →</a>
+      </div>
+      <div class="portal-datebar" role="group" aria-label="状态日期">
+        <span class="portal-stamp" id="domainDate">正在读取日期…</span>
+      </div>
+    </header>
+
+    <section class="portal-section" aria-labelledby="statusTitle">
+      <div class="portal-section-head">
+        <h2 id="statusTitle">状态摘要</h2>
+        <p>查看已保存的图纸、CAD 进度与资料核对草稿。</p>
+      </div>
+      <div id="domainStatus" class="portal-grid-4" data-testid="domain-status">
+        <div class="portal-card"><div class="portal-skeleton"></div></div>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="functionsTitle">
+      <div class="portal-section-head">
+        <h2 id="functionsTitle">业务功能分发</h2>
+        <p>资料核对在前，图纸与点位可随时回看。</p>
+      </div>
+      <div class="domain-entry-grid">
+        <a class="domain-entry" href="/library">
+          <strong>资料库与版本</strong>
+          <span>上传计划/BOM，按车号配对工作表、用 JSON 调整映射、预览差异并二次确认激活；同页查看数据库状态与备份。</span>
+          <em>打开资料库 →</em>
+        </a>
+        <a class="domain-entry" href="/cad-workbench">
+          <strong>CAD 导入整理</strong>
+          <span>提取 DWG/DXF 图层、核对图层与比例、清洗归并并生成场地系统视图。</span>
+          <em>打开 CAD 工作台 →</em>
+        </a>
+        <a class="domain-entry" href="/map-editor">
+          <strong>场地图纸 / 点位</strong>
+          <span>编辑地形、分区、工位与接入点；保存的图纸会出现在最近工作并可继续编辑。</span>
+          <em>打开场地编辑器 →</em>
+        </a>
+        <a class="domain-entry" href="/delivery-workbench?domain=foundation">
+          <strong>计划与 BOM 导入核对</strong>
+          <span>单列 50 天全周期计划与 BOM 双向核对、备注审查；本入口定位到资料核对区。</span>
+          <em>打开计划与 BOM 工作台 →</em>
+        </a>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="workTitle">
+      <div class="portal-section-head">
+        <h2 id="workTitle">具体工作清单 / 待处理项</h2>
+        <p>继续最近保存的图纸、CAD 处理进度和核对草稿，最多 5 项。</p>
+      </div>
+      <div id="domainWork" class="portal-card" data-testid="domain-work">
+        <div class="portal-skeleton"></div>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="testsTitle">
+      <div class="portal-section-head">
+        <h2 id="testsTitle">专项验证与整体系统测试</h2>
+        <p>整体系统测试与基础资料专项验证集中在这里，结果以检查报告为准。</p>
+      </div>
+      <div class="domain-case-grid">
+        <article class="domain-case">
+          <h4>计划 / BOM 与 CAD 专项验证</h4>
+          <p>使用既有检查脚本核对导入契约、图层与转换链路；结果写入 checks/ 对应目录。</p>
+          <code>python -X utf8 -m unittest discover -s tests -p "test_delivery_api.py" -v
+python -X utf8 -m unittest discover -s tests -p "test_daily_planning.py" -v
+python -X utf8 tools/checks_cad_workbench.py</code>
+          <a class="portal-btn" href="/delivery-workbench?domain=foundation">打开资料核对 →</a>
+        </article>
+        <article class="domain-case">
+          <h4>整体系统测试（统一入口）</h4>
+          <p>统一检查入口同时覆盖门户接口、页面和既有业务回归；检查报告与日志保存在 <code class="inline-code">checks/</code> 下的 <code class="inline-code">*_result.json</code> 与 <code class="inline-code">*.log</code>。</p>
+          <code>rtk proxy python -X utf8 tools/run_checks.py --portal --timeout 60
+rtk proxy python -X utf8 tools/run_checks.py --database --timeout 60</code>
+          <code>rtk proxy python -X utf8 tools/run_checks.py --preflight --timeout 60</code>
+          <p class="portal-note">运行结果以实际报告文件为准。</p>
+        </article>
+        <article class="domain-case">
+          <h4>图纸与点位检查</h4>
+          <p>场地编辑器的保存、重开与未保存提醒属于基础资料链路；可回到画板复核，本页不会自动载入图纸。</p>
+          <a class="portal-btn" href="/map-editor">进入场地编辑器 →</a>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

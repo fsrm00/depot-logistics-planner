@@ -1,0 +1,1269 @@
+{
+  "schema_version": "0.2.0",
+  "project_id": "9a9c00f532a84677bd0a5d4ab79276bc",
+  "name": "仓库试画样例",
+  "layout": {
+    "id": "37465e5c0efd4a8ca5d1d16576881c7e",
+    "name": "仓库试画样例",
+    "revision": 8,
+    "grid": {
+      "columns": 20,
+      "rows": 10,
+      "cell_size_m": 1.0,
+      "origin": "top_left",
+      "axis": "x_right_y_down",
+      "default_terrain_id": "T_OUTSIDE"
+    },
+    "terrain_types": [
+      {
+        "id": "T_OUTSIDE",
+        "name": "场外",
+        "kind": "outside",
+        "color": "#F3F4F6"
+      },
+      {
+        "id": "T_GROUND",
+        "name": "地面",
+        "kind": "ground",
+        "color": "#D1D5DB"
+      },
+      {
+        "id": "T_WALL",
+        "name": "墙体",
+        "kind": "wall",
+        "color": "#374151"
+      },
+      {
+        "id": "T_OBSTACLE",
+        "name": "障碍",
+        "kind": "obstacle",
+        "color": "#92400E"
+      },
+      {
+        "id": "T_AISLE",
+        "name": "通道",
+        "kind": "aisle",
+        "color": "#BAE6FD"
+      }
+    ],
+    "zones": [
+      {
+        "id": "Z_RECEIVE",
+        "name": "收货区 A",
+        "category": "receiving",
+        "color": "#E8B04B",
+        "note": "试着框选并移动"
+      },
+      {
+        "id": "Z_STORAGE",
+        "name": "存放区",
+        "category": "storage",
+        "color": "#6CA597",
+        "note": "覆盖总面积含障碍"
+      }
+    ],
+    "cells": [
+      {
+        "col": 0,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 1,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 2,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 3,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 4,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 5,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 6,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 7,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 8,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 9,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 10,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 11,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 12,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 13,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 14,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 15,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 16,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 17,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 18,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 19,
+        "row": 0,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 0,
+        "row": 1,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 1,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 2,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 3,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 4,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 5,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 6,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 7,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 8,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 9,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 10,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 11,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 12,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 13,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 14,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 15,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 16,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 17,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 18,
+        "row": 1,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 19,
+        "row": 1,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 0,
+        "row": 2,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 1,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 2,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 3,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 4,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 5,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 6,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 7,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 8,
+        "row": 2,
+        "terrain_id": "T_OBSTACLE",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 9,
+        "row": 2,
+        "terrain_id": "T_OBSTACLE",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 10,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 11,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 12,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 13,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 14,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 15,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 16,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 17,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 18,
+        "row": 2,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 19,
+        "row": 2,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 0,
+        "row": 3,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 1,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 2,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 3,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 4,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 5,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_RECEIVE"
+      },
+      {
+        "col": 6,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 7,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 8,
+        "row": 3,
+        "terrain_id": "T_OBSTACLE",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 9,
+        "row": 3,
+        "terrain_id": "T_OBSTACLE",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 10,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 11,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 12,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 13,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 14,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 15,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 16,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 17,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": "Z_STORAGE"
+      },
+      {
+        "col": 18,
+        "row": 3,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 19,
+        "row": 3,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 0,
+        "row": 4,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 1,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 2,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 3,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 4,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 5,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 6,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 7,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 8,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 9,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 10,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 11,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 12,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 13,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 14,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 15,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 16,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 17,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 18,
+        "row": 4,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 19,
+        "row": 4,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 0,
+        "row": 5,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 1,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 2,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 3,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 4,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 5,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 6,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 7,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 8,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 9,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 10,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 11,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 12,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 13,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 14,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 15,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 16,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 17,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 18,
+        "row": 5,
+        "terrain_id": "T_AISLE",
+        "zone_id": null
+      },
+      {
+        "col": 19,
+        "row": 5,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 0,
+        "row": 6,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 1,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 2,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 3,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 4,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 5,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 6,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 7,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 8,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 9,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 10,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 11,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 12,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 13,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 14,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 15,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 16,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 17,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 18,
+        "row": 6,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 19,
+        "row": 6,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 0,
+        "row": 7,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 1,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 2,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 3,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 4,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 5,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 6,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 7,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 8,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 9,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 10,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 11,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 12,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 13,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 14,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 15,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 16,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 17,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 18,
+        "row": 7,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 19,
+        "row": 7,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 0,
+        "row": 8,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 1,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 2,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 3,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 4,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 5,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 6,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 7,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 8,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 9,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 10,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 11,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 12,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 13,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 14,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 15,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 16,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 17,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 18,
+        "row": 8,
+        "terrain_id": "T_GROUND",
+        "zone_id": null
+      },
+      {
+        "col": 19,
+        "row": 8,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 0,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 1,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 2,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 3,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 4,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 5,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 6,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 7,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 8,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 9,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 10,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 11,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 12,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 13,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 14,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 15,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 16,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 17,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 18,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      },
+      {
+        "col": 19,
+        "row": 9,
+        "terrain_id": "T_WALL",
+        "zone_id": null
+      }
+    ],
+    "annotations": []
+  }
+}

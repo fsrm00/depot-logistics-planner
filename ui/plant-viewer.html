@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>厂内求解与回放（只读）· 物流规划</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/plant-viewer.css">
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal-nav.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">⚙</span>
+      <div>
+        <strong>厂内求解与回放（只读）</strong>
+        <small>plant_transport · C1–C5 主干模型 · 原单位 float64 独立验算</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="globalBadge" class="badge badge-idle" role="status">未载入案例</span>
+      <a id="backToEditor" class="nav-link" href="/map-editor">← 打开画板</a>
+      <a id="deliveryImport" class="nav-link" href="/parameters">运输参数模板</a>
+      <a class="nav-link" href="/daily-plan">生产组织排期</a>
+    </div>
+  </header>
+
+  <section class="workflow-bar" aria-label="三步操作向导">
+    <div class="step-card">
+      <div class="step-head"><span class="step-num">1</span><strong>载入厂内案例（只读，不改动画板）</strong></div>
+      <div class="controls-row">
+        <select id="caseSelect" aria-label="选择来自计划导入、已保存回放或基准案例">
+          <option value="">正在读取案例清单…</option>
+        </select>
+        <button id="loadCaseBtn" type="button" class="primary">载入案例</button>
+        <button id="refreshCasesBtn" type="button">刷新清单</button>
+        <button id="importJsonBtn" type="button">导入本地 JSON</button>
+        <input id="snapshotFileInput" type="file" accept=".json,application/json" hidden>
+      </div>
+      <div class="controls-row" style="margin-top:6px">
+        <label class="inline-check"><input id="showBenchmarksCheck" type="checkbox"> <span id="showBenchmarksLabel">显示内置基准测试案例 (L1/L2)</span></label>
+      </div>
+      <p id="loadHint" class="hint">第一步：业务需求统一由「当日生产安排」生成，优先显示生产配送快照与「已保存可视化回放」；勾选上方可展开内置 L1/L2 基准测试案例（只读载入，不覆写画板）。</p>
+    </div>
+
+    <div class="step-card">
+      <div class="step-head"><span class="step-num">2</span><strong>运行求解（生成只读方案）</strong></div>
+      <div class="controls-row">
+        <label class="inline-field">引擎
+          <select id="engineSelect" aria-label="求解引擎">
+            <option value="ortools_cpsat">ortools_cpsat (CP-SAT)</option>
+            <option value="greedy_baseline">greedy_baseline (贪心基线)</option>
+          </select>
+        </label>
+        <label class="inline-field">时限(s)
+          <input id="timeLimitInput" type="number" min="1" max="60" step="1" value="6" aria-label="求解时限秒">
+        </label>
+        <label class="inline-check"><input id="useHintCheck" type="checkbox" checked> 贪心热启动</label>
+        <label class="inline-check"><input id="consolidationCheck" type="checkbox" checked> 允许多单拼载、多点取送</label>
+        <label class="inline-check" title="勾选后统一回任务发料点；取消则保留载入案例的原有归位规则"><input id="returnToStoreCheck" type="checkbox" checked> 配送完成回发料点</label>
+        <button id="preflightBtn" type="button">检查全部入参</button>
+        <button id="solveBtn" type="button" class="primary" disabled>运行求解</button>
+        <button id="exportResultBtn" type="button" disabled>导出结果 JSON</button>
+      </div>
+      <div class="controls-row save-replay-row">
+        <input id="replayNameInput" type="text" maxlength="80" placeholder="可视化回放名称（可选，如：示范车间01车第11天）" aria-label="可视化回放名称">
+        <button id="saveReplayBtn" type="button" disabled>保存可视化回放</button>
+      </div>
+      <p id="solveHint" class="hint">前置条件：先载入快照并通过全部入参检查后可「运行求解」；出解后可「导出结果 JSON」或「保存可视化回放」到案例列表（不改动图纸 /）。</p>
+      <p id="consolidationHint" class="hint">拼载会联合搜索装卸与送货顺序，逐单核对交期及合计载荷；结果为独立验算的可行方案。贪心基线用于对照单单配送。</p>
+      <div id="preflightReport" role="status" class="hint">载入后检查生产来源、地图与点位、运输资源及求解参数；缺项未处理前不能运行求解。</div>
+    </div>
+  </section>
+
+  <main class="layout">
+    <section class="panel panel-full" aria-label="案例与求解摘要">
+      <h2>状态码、独立验算与指标摘要</h2>
+      <div id="statusBanner" class="status-banner" role="status">尚未载入案例。请在上方选择案例并点击「载入案例」。</div>
+      <div class="kpi-grid" id="kpiGrid">
+        <div class="kpi"><span class="kpi-label">场景来源</span><strong id="kpiSource">—</strong></div>
+        <div class="kpi"><span class="kpi-label">规模（单/车/工装）</span><strong id="kpiScale">—</strong></div>
+        <div class="kpi"><span class="kpi-label">求解状态码</span><strong id="kpiStatus">—</strong></div>
+        <div class="kpi"><span class="kpi-label">独立验算 audit()</span><strong id="kpiAudit">—</strong></div>
+        <div class="kpi"><span class="kpi-label">完工时刻 Makespan</span><strong id="kpiMakespan">—</strong></div>
+        <div class="kpi"><span class="kpi-label">总里程 / 空驶里程</span><strong id="kpiDistance">—</strong></div>
+      </div>
+      <details id="scopeDetails">
+        <summary>证明范围（scope）、分层目标与能力边界</summary>
+        <div id="scopeBody" class="mono-box">等待载入与求解…</div>
+      </details>
+      <details id="snapshotTasksDetails" hidden>
+        <summary id="snapshotTasksSummary">配送任务明细与关联 BOM 出库清单（只读）</summary>
+        <div id="snapshotTasksBody" class="table-wrap"></div>
+      </details>
+    </section>
+
+    <section class="panel panel-full" id="mapReplayPanel" aria-label="厂房地图与逐格轨迹回放">
+      <div class="panel-head-row">
+        <div class="map-title-group">
+          <h2>厂房地图与逐格轨迹回放（只读）</h2>
+          <span id="mapModeBadge" class="badge badge-idle">未绑定地图</span>
+        </div>
+        <div class="map-toolbar">
+          <button id="mapFitFocusBtn" type="button" disabled>聚焦作业区</button>
+          <button id="mapFitAllBtn" type="button" disabled>全图</button>
+          <button id="mapZoomInBtn" type="button" disabled>＋</button>
+          <button id="mapZoomOutBtn" type="button" disabled>－</button>
+          <button id="mapExportPngBtn" type="button" disabled>导出地图 PNG</button>
+        </div>
+      </div>
+      <div class="controls-row map-bind-bar" aria-label="手动选择或切换回放底图">
+        <label class="inline-field map-select-field">回放底图
+          <select id="plantMapSelect" aria-label="选择回放厂房地图">
+            <option value="">正在读取地图列表…</option>
+          </select>
+        </label>
+        <label class="inline-field">路由
+          <select id="plantMapModeSelect" aria-label="回放底图路由模式">
+            <option value="planned_roads" selected>按规划道路（地面仅接驳）</option>
+            <option value="strict_ground_aisle">地面与通道最短路</option>
+            <option value="avoid_walls_only">避墙估算预览</option>
+          </select>
+        </label>
+        <button id="bindMapBtn" type="button" class="primary" disabled>绑定 / 切换底图</button>
+        <button id="refreshPlantMapsBtn" type="button">刷新底图</button>
+        <label class="inline-check"><input type="checkbox" id="plantShowArchiveMaps"> <span id="plantShowArchiveMapsLabel">历史图</span></label>
+      </div>
+      <p id="mapBindHint" class="hint map-bind-hint">先载入案例，再选择地图并绑定；将更新行驶距离和时间，随后点击「运行求解」。保存可视化回放可保留方案，不修改原图纸。</p>
+      <div id="mapPointMatchBox" class="map-point-match-box" hidden>
+        <div class="map-point-match-head">
+          <span id="mapPointMatchTitle">部分案例点位在所选地图中未找到同名接入点，请手动指定对应点位：</span>
+          <div class="map-point-match-actions">
+            <button id="applyMapMappingBtn" type="button" class="primary" disabled>确认点位并绑定</button>
+            <button id="cancelMapMappingBtn" type="button">取消</button>
+          </div>
+        </div>
+        <div id="mapPointMatchList" class="map-point-match-list"></div>
+      </div>
+      <div class="map-layers-bar" aria-label="地图图层">
+        <label class="inline-check"><input type="checkbox" id="mapLayerWalls" checked> 墙体/障碍</label>
+        <label class="inline-check"><input type="checkbox" id="mapLayerGround" checked> 地面/通道</label>
+        <label class="inline-check"><input type="checkbox" id="mapLayerLoaded" checked> 重载轨迹（实线）</label>
+        <label class="inline-check"><input type="checkbox" id="mapLayerEmpty" checked> 空驶/工装轨迹（虚线）</label>
+        <label class="inline-check"><input type="checkbox" id="mapLayerLabels" checked> 点位标注</label>
+        <label class="inline-check"><input type="checkbox" id="mapLayerUnusedPoints"> 未用点位</label>
+        <span id="mapInfoLabel" class="hint map-info-inline">载入绑定地图的配送快照或已保存可视化包后，可在此查看真实绕障折线与车辆动态位置。</span>
+      </div>
+      <div class="map-legend" aria-label="地图图例">
+        <span class="leg"><i class="ml-line ml-loaded"></i>重载轨迹</span>
+        <span class="leg"><i class="ml-line ml-empty"></i>空驶/回程</span>
+        <span class="leg"><i class="ml-line ml-active"></i>当前执行段</span>
+        <span class="leg"><i class="ml-dot ml-pickup"></i>接入/待命点</span>
+        <span class="leg"><i class="ml-dot ml-dest"></i>工位接驳点</span>
+        <span class="leg"><i class="sw ml-wall"></i>墙体/障碍</span>
+      </div>
+      <div class="map-canvas-wrap" id="plantMapWrap">
+        <canvas id="plantMapCanvas" aria-label="厂房网格与轨迹回放画布"></canvas>
+        <div id="mapEmptyOverlay" class="map-empty-overlay">当前案例未绑定厂房地图（仅时间线与动作账本回放）。可在上方「回放底图」手动选择图纸并点「绑定 / 切换底图」，或从「计划与BOM导入」自动带入。</div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="动作时间线只读回放">
+      <div class="panel-head-row">
+        <h2>车辆与工装时间线回放（只读）</h2>
+        <span id="clockLabel" class="clock">t = 0.0 s</span>
+      </div>
+      <div class="replay-bar">
+        <button id="playBtn" type="button" disabled>▶ 播放</button>
+        <button id="stepBackBtn" type="button" disabled>⏮ 上一步</button>
+        <button id="stepFwdBtn" type="button" disabled>⏭ 下一步</button>
+        <button id="resetBtn" type="button" disabled>↺ 重置</button>
+        <input id="timeSlider" type="range" min="0" max="100" step="0.5" value="0" disabled aria-label="回放时间滑块">
+      </div>
+      <p id="replayHint" class="hint">前置条件：完成求解并获得合法动作账本后，可拖动时间轴或点击播放查看各时刻车辆与工装状态。</p>
+      <div id="activeNowBox" class="active-now">当前时刻无活动动作。</div>
+      <div class="legend">
+        <span class="leg"><i class="sw sw-load"></i>装货 load</span>
+        <span class="leg"><i class="sw sw-loaded"></i>重载 move_loaded</span>
+        <span class="leg"><i class="sw sw-unload"></i>卸货 unload</span>
+        <span class="leg"><i class="sw sw-empty"></i>空驶 move_empty</span>
+        <span class="leg"><i class="sw sw-tool"></i>带工装 move_with_empty_tool</span>
+        <span class="leg"><i class="sw sw-return"></i>归库 return_depot</span>
+      </div>
+      <div id="ganttContainer" class="gantt-wrap">
+        <div class="empty-tip">完成求解后在此展示车辆与承载工装泳道甘特图。</div>
+      </div>
+    </section>
+
+    <section class="panel panel-full" aria-label="原子动作账本明细">
+      <div class="panel-head-row">
+        <h2>原子动作账本（actions[]）</h2>
+        <span id="actionCountLabel" class="hint">0 条动作</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>动作类型</th>
+              <th>车辆</th>
+              <th>工装</th>
+              <th>任务</th>
+              <th>起讫地点</th>
+              <th>开始 (s)</th>
+              <th>结束 (s)</th>
+              <th>距离 (m)</th>
+            </tr>
+          </thead>
+          <tbody id="actionTableBody">
+            <tr><td colspan="9" class="empty-cell">暂无动作记录</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/plant-viewer.js"></script>
+</body>
+</html>

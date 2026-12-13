@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>生产组织排期 · 物流规划</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/daily-plan.css">
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal-nav.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">⇄</span>
+      <div>
+        <strong>生产组织排期</strong>
+        <small>① 共享BOM → ② 双列导入 → ③ 今日工序与总览 → ④ 算法入参与求解 → ⑤ 生产组织卡片</small>
+      </div>
+    </div>
+    <nav class="top-actions" aria-label="所属域与相关页面">
+      <a class="nav-link" href="/production">← 生产安排</a>
+      <a class="nav-link" href="/completion-review?tab=backlog">待办池</a>
+      <a class="nav-link" href="/completion-review">完成回顾</a>
+      <a class="nav-link" href="/completion-calendar">完成日历</a>
+      <a class="nav-link" href="/plant-viewer">厂内求解与回放 →</a>
+    </nav>
+  </header>
+
+  <section class="flow-bar" aria-label="五步排程与发布流程">
+    <ol class="flow-steps">
+      <li><a href="#stepBom"><b>1</b> 库内 BOM 查阅 <span id="badgeStep1" class="step-pill pill-idle">待核对</span></a></li>
+      <li><a href="#stepPlans"><b>2</b> A/B 双列计划载入 <span id="badgeStep2" class="step-pill pill-idle">0/2 已载入</span></a></li>
+      <li><a href="#stepPick"><b>3</b> 今日工序与总览 <span id="badgeStep3" class="step-pill pill-idle">0 道</span></a></li>
+      <li><a href="#transport"><b>4</b> 运力与算法入参 <span id="badgeStep4" class="step-pill pill-idle">待配参</span></a></li>
+      <li><a href="#stepBoard"><b>5</b> 今日生产计划卡 <span id="badgeStep5" class="step-pill pill-idle">待生成</span></a></li>
+    </ol>
+  </section>
+
+  <main class="workspace">
+    <div class="workspace-quick-nav">
+      <button id="loadActive" class="primary" type="button">载入两列已启用计划与 BOM</button>
+      <a class="portal-btn" href="/library">前往资料库：上传工作簿、核对映射与启用批次</a>
+    </div>
+    <section class="quick-bar" aria-label="计划日期与草稿恢复">
+      <label class="quick-date">计划日期（两列共用同一自然日）
+        <input id="planDate" type="date" required>
+      </label>
+      <div class="quick-restore">
+        <label class="grow">快速恢复已有排期草稿
+          <select id="drafts" aria-label="已保存草稿">
+            <option value="">请选择草稿</option>
+          </select>
+        </label>
+        <button id="restore" type="button" disabled>恢复草稿</button>
+      </div>
+      <p class="quick-note">本页为独立「生产组织排期」模块，用于编排两列车当日生产组织工序并生成班组交底卡片，同时直接作为厂内物流优化算法入参；所有原始 Excel 保持只读。计划版本核对请前往 <a href="/library">资料库</a>。</p>
+    </section>
+
+    <section class="entry-bar" aria-label="确认与完成回顾入口">
+      <div class="entry-main">
+        <strong>排期完成后先确认，再登记实际完成情况</strong>
+        <p class="hint">保存草稿不会影响完成记录；确认今日安排后即可在完成回顾页逐车厢、逐物料登记，未完成项与未安排任务会持续留在待办池。</p>
+      </div>
+      <div class="entry-actions">
+        <button id="confirmTodayBtn" type="button" class="primary" disabled>确认今日安排</button>
+        <a class="entry-link" href="/completion-review">完成回顾 →</a>
+        <a class="entry-link" href="/completion-review?tab=backlog">待办池 →</a>
+      </div>
+      <p id="confirmTodayNote" class="entry-note">尚未确认今日安排；确认后会生成可回顾的正式计划。</p>
+    </section>
+
+    <div id="backlogBanner" class="backlog-banner" hidden role="status"></div>
+
+    <div id="status" class="status-banner" role="status" aria-live="polite">正在读取本机来源与草稿…</div>
+
+    <div id="importWrapper" class="import-wrapper">
+      <div class="import-bar">
+        <span id="importSummaryText" class="hint">按顺序先确认共享 BOM，再分别载入 A / B 两列车的计划表。</span>
+        <button id="toggleImportArea" type="button" class="btn-ghost">收起资料导入区</button>
+      </div>
+
+      <div id="importSections" class="import-sections">
+        <section id="stepBom" class="stage-card" aria-labelledby="stepBomTitle">
+          <div class="stage-head">
+            <div class="stage-title">
+              <span class="step-num">1</span>
+              <div>
+                <h2 id="stepBomTitle">库内 BOM 查阅（排产采用批次已启用版本）</h2>
+                <p class="hint">同一份 BOM 内通常已包含「A批次普通」与「A批次轮缘」工作表；系统会按车号自动为 A / B 两列匹配对应标段。</p>
+              </div>
+            </div>
+            <span id="bomStatusBadge" class="badge badge-idle">未核对</span>
+          </div>
+
+          <div class="bom-controls">
+            <label>本机 BOM 快捷选择
+              <select id="sharedBomSelect" aria-label="本机BOM快捷选择">
+                <option value="">正在扫描本机 BOM…</option>
+              </select>
+            </label>
+            <label style="display:none" class="bom-path-field">共享 BOM 文件路径 (.xlsx)
+              <input id="sharedBomPath" type="text" spellcheck="false" placeholder="例如：系统输入/市域轨交架修项目一期Bom清单20261201.xlsx">
+            </label>
+            <div class="bom-btns">
+              <button id="browseBomBtn" type="button">浏览本机…</button>
+              <button id="inspectBomBtn" type="button" class="primary">核对并应用 BOM</button>
+            </div>
+          </div>
+
+          <div id="sharedBomInfo" class="bom-info-bar">尚未核对 BOM 文件；选定后点击「核对并应用 BOM」查看包含的标段工作表。</div>
+
+          <div class="bom-inspect-drawers">
+            <details id="trainBomIndexDetails" class="inline-details">
+              <summary>查看 1–50 车 ↔ BOM 标段/轮缘润滑自动索引表（1–27 车 01 标 · 28–50 车 02 标 · 1+3x 车为轮缘）</summary>
+              <div id="trainBomIndexGrid" class="train-index-grid"><p class="hint">核对共享 BOM 后自动展示完整 1–50 车匹配索引。</p></div>
+            </details>
+
+            <details id="bomRemarkDetails" class="inline-details">
+              <summary id="bomRemarkSummary">查看 BOM 备注高亮审查（厂家自带 / 删除 / 0数量 / 变更）</summary>
+              <div class="remark-filters">
+                <label>BOM 工作表
+                  <select id="remarkSheetFilter" aria-label="筛选BOM工作表"></select>
+                </label>
+                <label>备注分类筛选
+                  <select id="remarkFlagFilter" aria-label="筛选BOM备注分类">
+                    <option value="key">全部关键提醒（厂家自带/删除/0数量/变更）</option>
+                    <option value="vendor_supplied">厂家自带 / 厂家提供</option>
+                    <option value="delete_marked">备注含删除</option>
+                    <option value="qty_zero">数量为 0</option>
+                    <option value="changed_or_added">变更 / 新增</option>
+                    <option value="all">全部有备注明细</option>
+                  </select>
+                </label>
+              </div>
+              <div id="bomRemarkList" class="remark-list"><p class="hint">核对共享 BOM 后展示备注高亮明细（完整保留，不做静默删除）。</p></div>
+            </details>
+          </div>
+
+          <details style="display:none" id="separateBomBox" class="inline-details">
+            <summary>高级：为 A / B 两列分别指定不同 BOM 文件或工作表（默认自动共用上方 BOM）</summary>
+            <div class="separate-bom-grid">
+              <div class="sep-col">
+                <strong>A 列 BOM 覆盖</strong>
+                <label>A 列 BOM 路径<input id="bomA" type="text" spellcheck="false" placeholder="默认同步共享 BOM"></label>
+                <label>A 列 BOM 工作表<select id="bomSheetA"><option value="">按此列车自动匹配</option></select></label>
+              </div>
+              <div class="sep-col">
+                <strong>B 列 BOM 覆盖</strong>
+                <label>B 列 BOM 路径<input id="bomB" type="text" spellcheck="false" placeholder="默认同步共享 BOM"></label>
+                <label>B 列 BOM 工作表<select id="bomSheetB"><option value="">按此列车自动匹配</option></select></label>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <section id="stepPlans" class="stage-card" aria-labelledby="stepPlansTitle">
+          <div class="stage-head">
+            <div class="stage-title">
+              <span class="step-num">2</span>
+              <div>
+                <h2 id="stepPlansTitle">A / B 双列计划与批次载入</h2>
+                <p class="hint">按车号选择已启用或历史检修批次并载入排期（新工作簿上传与版本映射核对请前往 <a href="/library">资料库</a>）。</p>
+              </div>
+            </div>
+          </div>
+          <div id="trains" class="trains"></div>
+        </section>
+      </div>
+    </div>
+
+    <section id="stepPick" class="stage-card" aria-labelledby="stepPickTitle">
+      <div class="stage-head pick-stage-head">
+        <div class="stage-title">
+          <span class="step-num">3</span>
+          <div>
+            <h2 id="stepPickTitle">今日工序挑选与排程</h2>
+            <p class="hint">按参考检修日查看建议工序，逐项加入或点击「加入全部建议」；也可从候选库补充，再在「今日已选排程」中微调车厢、时段和送货点。</p>
+          </div>
+        </div>
+        <div class="view-switch" role="group" aria-label="列视图切换">
+          <button type="button" class="view-btn active" data-pick-view="both">双列并排</button>
+          <button type="button" class="view-btn" data-pick-view="A">仅看 A 列</button>
+          <button type="button" class="view-btn" data-pick-view="B">仅看 B 列</button>
+        </div>
+      </div>
+      <div id="pickGrid" class="pick-grid"></div>
+
+      <section id="todayOverview" class="today-overview" aria-labelledby="todayOverviewTitle">
+        <div class="today-overview-head">
+          <div>
+            <h3 id="todayOverviewTitle">今日全部工序情况总览</h3>
+            <p class="hint">实时汇总 A / B 两列今日已选全部工序，同步作为 ④ 优化算法入参 与 ⑤ 生产组织卡片 内容基础。</p>
+          </div>
+          <div class="overview-mode-switch" role="group" aria-label="今日总览排序方式">
+            <button id="overviewGroupTrain" type="button" class="view-btn active" data-overview-mode="train">按列车分组</button>
+            <button id="overviewGroupTime" type="button" class="view-btn" data-overview-mode="time">按时段排序</button>
+          </div>
+        </div>
+        <div id="todayOverviewKpis" class="overview-kpi-grid"></div>
+        <div id="todayOverviewBody" class="today-overview-body">
+          <p class="hint">尚未选择今日工序；加入当日建议或从候选库勾选后，此处集中展示今日全部工序。</p>
+        </div>
+      </section>
+    </section>
+
+    <section id="transport" class="stage-card" aria-labelledby="stepTransportTitle">
+      <div class="stage-head">
+        <div class="stage-title">
+          <span class="step-num">4</span>
+          <div>
+            <a class="portal-btn" href="/parameters" id="templateInfo">物流参数模板</a><h2 id="stepTransportTitle">共用运输资源与算法参数</h2>
+            <p class="hint">两列车进入同一次求解并共享以下车队、地图与道路模式；若各工序留空送货点，将按所在作业区自动匹配对应接驳点。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="fieldParams" type="button" class="primary">填入现有车队配置（5类9车 + 5区接驳点）</button>
+        <button id="demoParams" type="button">填入合成演示参数</button>
+      </div>
+      <p id="paramNote" class="hint">请先选择参数方案，再核对车辆、点位与载荷。现有链路按 synthetic 场景传参，模板载荷仍需核实。</p>
+
+      <div class="fields fields-4">
+        <label>参考地图
+          <select id="mapPath"><option value="">不用地图（合成距离）</option></select>
+        </label>
+        <label>统一取货点
+          <input id="pickupName" list="mapNames" placeholder="例如：物料库-发料接入点">
+        </label>
+        <label>默认送货点
+          <input id="deliveryName" list="mapNames" placeholder="按区域自动匹配时的兜底点">
+        </label>
+        <label>道路模式
+          <select id="routingMode">
+            <option value="planned_roads">规划道路</option>
+            <option value="strict_ground_aisle">已铺地面与通道</option>
+          </select>
+        </label>
+      </div>
+      <datalist id="mapNames"></datalist>
+
+      <div id="visualParamPanel" class="visual-param-panel">
+        <div id="fleetConfigBox" class="param-subbox">
+          <div class="subbox-head">
+            <strong>A. 共享车队配置（5 类车辆 · 启用 / 台数 / 载重 / 速度 / 待命点）</strong>
+            <span class="hint">任意修改会实时同步下方参数 JSON</span>
+          </div>
+          <div class="table-scroll">
+            <table class="param-table">
+              <thead>
+                <tr><th>启用</th><th>车型</th><th>台数</th><th>额定载重 (kg)</th><th>车速 (m/s)</th><th>待命点</th></tr>
+              </thead>
+              <tbody id="fleetTableBody">
+                <tr><td colspan="6" class="hint">先点击上方「填入现有车队配置」或「填入合成演示参数」。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="tierConfigBox" class="param-subbox">
+          <div class="subbox-head">
+            <strong>B. 班次午休规则与 A / B / C 三级物料包标准参数</strong>
+          </div>
+          <label class="inline-check">
+            <input id="lunchForbiddenCheck" type="checkbox">
+            <span>午休 12:00–13:30 停运禁行车辆（勾选后车队班次拆分为上午 0–14400s 与下午 19800–34200s）</span>
+          </label>
+          <div class="table-scroll">
+            <table class="param-table">
+              <thead>
+                <tr><th>分级</th><th>适用说明</th><th>单包载荷 (kg)</th><th>装货 (秒)</th><th>卸货 (秒)</th></tr>
+              </thead>
+              <tbody id="tierTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="zoneConfigBox" class="param-subbox">
+          <div class="subbox-head">
+            <strong>C. 5 个作业区接驳点绑定与地图实测算距校验</strong>
+            <div class="row">
+              <button id="autoMatchZonesBtn" type="button" class="btn-ghost">自动匹配 5 区接驳点</button>
+              <button id="calcMapRouteBtn" type="button" disabled>按地图实测算距校验</button>
+            </div>
+          </div>
+          <div id="zoneGrid" class="zone-grid"></div>
+          <div id="mapRouteResult" class="hint">选定参考地图与取货点后，可一键校验 5 个作业区的四邻接可达性与真实路径距离。</div>
+        </div>
+      </div>
+
+      <details class="inline-details">
+        <summary>编辑运输参数与车队明细（JSON，沿用算法接口）</summary>
+        <label>运输参数 JSON
+          <textarea id="params" rows="12" spellcheck="false" placeholder="先点击上方参数方案按钮"></textarea>
+        </label>
+      </details>
+    </section>
+
+    <section class="stage-card" aria-labelledby="previewTitle">
+      <div class="stage-head">
+        <div class="stage-title">
+          <span class="step-num">✓</span>
+          <div>
+            <h2 id="previewTitle">当日计划预览与校验结果</h2>
+            <p class="hint">预览只检查并按 A / B 列展开今日物料配送任务；未关联 BOM 的发料工序会在此拦截提示。</p>
+          </div>
+        </div>
+      </div>
+      <div id="preview" class="preview-box"><p class="hint">尚未预览。</p></div>
+      <div id="result" class="result-box" role="status"></div>
+    </section>
+
+    <section id="stepBoard" class="stage-card" aria-labelledby="stepBoardTitle">
+      <div class="stage-head">
+        <div class="stage-title">
+          <span class="step-num">5</span>
+          <div>
+            <h2 id="stepBoardTitle">今日生产计划卡片（图片式发布）</h2>
+            <p class="hint">将今日安排的工序、作业时段、负责人与负责技术汇总为简要生产计划卡片，支持导出 PNG 图片用于班组交底或群内发布，并与排期草稿一并保存。</p>
+          </div>
+        </div>
+        <span id="cardStatusBadge" class="badge badge-idle">待选工序</span>
+      </div>
+
+      <div class="org-card-controls">
+        <div class="fields fields-3">
+          <label>卡片主标题
+            <input id="cardTitle" type="text" maxlength="60" value="架修今日生产计划卡">
+          </label>
+          <label>班次 / 值班调度
+            <input id="cardLead" type="text" maxlength="60" placeholder="例如：白班 08:00–17:30 · 生产调度">
+          </label>
+          <label>卡片视觉风格
+            <select id="cardTheme" aria-label="卡片视觉风格">
+              <option value="light">清爽浅色（打印/群发推荐）</option>
+              <option value="dark">深色看板（大屏展示）</option>
+            </select>
+          </label>
+        </div>
+
+        <label>当日简要说明（生产重点 / 工序衔接 / 安全提醒）
+          <textarea id="cardSummaryNote" rows="3" maxlength="500" placeholder="填写今日生产重点、关键工序衔接、安全质量或班组交底注意事项…"></textarea>
+        </label>
+
+        <div class="row org-card-actions">
+          <button id="autoFillBriefBtn" type="button" class="btn-ghost">按今日工序自动生成简要说明</button>
+          <button id="copyCardTextBtn" type="button">复制文字计划</button>
+          <button id="downloadCardPngBtn" type="button" class="primary" disabled>导出图片卡片 (PNG)</button>
+          <span id="cardActionMsg" class="hint" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div class="org-card-stage">
+        <article id="orgCardPreview" class="org-card theme-light" aria-label="今日生产计划图片式卡片预览"></article>
+      </div>
+    </section>
+
+    <section id="saveSection" class="stage-card drafts" aria-labelledby="saveTitle">
+      <div class="stage-head">
+        <div class="stage-title">
+          <span class="step-num">💾</span>
+          <div>
+            <h2 id="saveTitle">保存当前双列计划草稿</h2>
+            <p class="hint">保存两列车的来源文件、车号、勾选工序、车厢、时段和运输参数至 本机数据库，可随时在页顶恢复。</p>
+          </div>
+        </div>
+      </div>
+      <div class="save-row">
+        <label class="grow">草稿名称
+          <input id="draftName" maxlength="80" placeholder="例如：两列车当日计划">
+        </label>
+        <button id="save" type="button" disabled>保存计划草稿</button>
+      </div>
+      <p class="hint">草稿只用于恢复排期，不代表已确认；确认请使用页面上方的「确认今日安排」。</p>
+    </section>
+  </main>
+
+  <footer>
+    <span id="selectionCount">先载入两列车，再选择今日工序</span>
+    <div class="footer-actions">
+      <button id="previewBtn" type="button" disabled>预览当日计划</button>
+      <button id="build" type="button" class="primary" disabled>生成统一求解输入</button>
+      <a id="open" class="footer-open" hidden>打开算法求解与回放 →</a>
+      <button id="export" type="button" disabled>导出当日计划</button>
+    </div>
+  </footer>
+
+  <dialog id="reconcileDialog" class="reconcile-dialog" aria-labelledby="reconcileDialogTitle">
+    <div class="reconcile-head">
+      <div>
+        <h3 id="reconcileDialogTitle">⚠ 计划 ↔ BOM 双向核对差异与处置</h3>
+        <p id="reconcileDialogSub" class="hint">可把 BOM 独立物料包并入已排工序，或把计划未映射工序绑定到 BOM 节点 / 确认为非发料。</p>
+      </div>
+      <button id="closeReconcileTopBtn" type="button" class="btn-ghost" aria-label="关闭弹窗">✕</button>
+    </div>
+    <div id="reconcileDialogBody" class="reconcile-body"></div>
+    <div class="reconcile-foot">
+      <button id="confirmAllUnmappedBtn" type="button">其余未映射全确认为非发料</button>
+      <div class="row">
+        <button id="closeReconcileBtn" type="button">关闭</button>
+        <button id="applyReconcileBtn" type="button" class="primary">应用处置并刷新本列</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="confirmPlanDialog" class="confirm-plan-dialog" aria-labelledby="confirmPlanTitle">
+    <div class="confirm-plan-head">
+      <h3 id="confirmPlanTitle">确认今日安排</h3>
+      <button id="confirmPlanClose" type="button" class="btn-ghost" aria-label="关闭">✕</button>
+    </div>
+    <p class="hint">确认后该计划进入完成回顾列表，用于登记实际完成情况；保存草稿不会产生这一步。</p>
+    <div id="confirmPlanFacts" class="confirm-plan-facts"></div>
+    <div class="confirm-plan-actions">
+      <button id="confirmPlanCancel" type="button">取消</button>
+      <button id="confirmPlanOk" type="button" class="primary">确认并生成回顾入口</button>
+    </div>
+  </dialog>
+
+  <script src="/daily-plan.js"></script>
+</body>
+</html>

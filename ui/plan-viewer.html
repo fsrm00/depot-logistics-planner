@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方案只读查看器 · S4</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="./plan-viewer.css">
+<link rel="stylesheet" href="/portal.css">
+<script src="/portal-nav.js" defer></script>
+</head>
+<body>
+<div id="app" data-viz="1" data-readonly="true">
+  <header class="hdr">
+    <div class="hrow">
+      <div class="brand">方案只读查看器 <small>plan-viewer 0.1.1 · 只读</small></div>
+      <nav class="links">
+        <a id="homeLink" href="/logistics"
+           title="返回物流规划；只读查看器不会改动方案">← 返回物流规划</a>
+        <a id="editorLink" href="/scene-editor" target="_blank" rel="noopener"
+           title="打开场景编辑（新页面）；本页只读，不会改动方案">场景编辑</a>
+      </nav>
+      <div class="badges">
+        <span class="badge plan">计划 plan · 非实绩</span>
+        <span class="badge ro">只读 · 新开页面不改方案</span>
+        <span class="badge" id="modeChip">数据源未定</span>
+        <span class="badge" id="cutoffBadge" hidden></span>
+        <span class="badge" id="unitWarn" hidden></span>
+      </div>
+    </div>
+    <div class="core">
+      <div class="search" id="summaryLine"></div>
+      <div class="bars">
+        <div class="bar stale" id="staleBar" hidden></div>
+        <div class="bar invalid" id="invalidBar" hidden></div>
+      </div>
+    </div>
+    <details class="tech" id="techDetails" data-tech="1">
+      <summary>技术详情（身份 hash / 投影字段 / 搜索元数据）</summary>
+      <div class="meta" id="identity"></div>
+      <div class="meta facts" id="facts"></div>
+      <div class="search" id="searchFacts"></div>
+    </details>
+  </header>
+
+  <main class="main">
+    <aside class="left">
+      <div class="sect">图层</div>
+      <label class="chk"><input type="checkbox" id="layerRoutes" checked> 路线</label>
+      <label class="chk"><input type="checkbox" id="layerNodes" checked> 节点</label>
+      <label class="chk"><input type="checkbox" id="layerUnserved" checked> 未服务</label>
+      <label class="chk"><input type="checkbox" id="layerLabels" checked> 标签</label>
+      <div class="sect">空间模式</div>
+      <select id="spatialMode">
+        <option value="discrete">离散状态（默认，不给在途位置）</option>
+        <option value="illustrative_linear">示意移动（非真实轨迹）</option>
+      </select>
+      <p class="hint" id="spatialHint"></p>
+      <div class="sect">在途观察（逐段）</div>
+      <div class="obs" id="transitPanel">
+        <label class="lbl">车辆 <select id="transitVehicle"></select></label>
+        <label class="lbl">路段 <select id="transitLeg"></select></label>
+        <div class="row"><button id="transitPrev">上一段</button><button id="transitNext">下一段</button></div>
+        <label class="lbl">进度 <input id="transitSeek" type="range" min="0" max="1000" step="1" value="0"></label>
+        <div class="row"><button id="transitPlay">逐段观察</button></div>
+        <p class="hint const" id="transitNote">逐段观察：跳过停靠，仅改变观看速度；原计划时间不变。</p>
+        <p class="hint" id="transitInfo">—</p>
+      </div>
+      <div class="sect">车辆（点选 = 选中路线）</div>
+      <div class="vlist" id="vehicleList"></div>
+      <div class="sect">视图</div>
+      <div class="row"><button id="zoomIn">放大</button><button id="zoomOut">缩小</button><button id="fitBtn">复位</button></div>
+      <div class="row"><button id="compareBtn">比较…</button></div>
+      <p class="hint">只读：不能拖动节点/车辆，不能改路线、约束或参数；锚点/路线仅用于选择与查看。</p>
+    </aside>
+
+    <section class="mapwrap">
+      <div class="maptip">场地格为 C101 映射；路线为欧氏直线示意，非现场路网，交叉不代表冲突。</div>
+      <svg id="map" class="map" xmlns="http://www.w3.org/2000/svg">
+        <g id="mapRoot">
+          <rect id="mapBg" x="0" y="0" width="100" height="100" fill="#f7f9f6"/>
+          <g id="gridLayer"></g>
+          <g id="routeLayer"></g>
+          <g id="nodeLayer"></g>
+          <g id="labelLayer"></g>
+          <g id="mapCursor"></g>
+        </g>
+      </svg>
+      <div class="maptipbox" id="mapTip" hidden></div>
+      <div class="mapfoot">
+        <span id="transitLabel">t=0</span>
+        <span id="cursorTime">0</span>
+        <span id="inTransit">选择车辆查看在途状态</span>
+      </div>
+    </section>
+
+    <aside class="right">
+      <div class="sect">详情</div>
+      <div id="detail" class="detail"></div>
+      <div class="sect">独立校验</div>
+      <div id="validation" class="detail"></div>
+      <div class="sect">提示</div>
+      <div id="warnings" class="detail"></div>
+    </aside>
+  </main>
+
+  <section class="ganttwrap">
+    <div class="ganttctl">
+      <button id="playBtn">▶</button>
+      <label class="lbl">倍速
+        <select id="speed"><option>0.5</option><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
+      </label>
+      <input id="timelineCursor" type="range" min="0" max="1" step="0.001" value="0">
+      <span id="ganttZoom" class="mono"></span>
+    </div>
+    <svg id="gantt" class="gantt" xmlns="http://www.w3.org/2000/svg"><g id="ganttBody"></g></svg>
+    <p class="hint">拖黄线游标；拖空白平移时间窗；滚轮缩放时间轴；点段/事件查看详情。倍速只改观看速度，不改计划时长。</p>
+  </section>
+
+  <div class="state" id="stateBox" hidden>
+    <div class="card"><span class="chip"></span><h2>状态</h2><p></p><div style="margin-top:12px"><a class="nav-link" href="/logistics">← 返回物流规划 / 案例</a></div></div>
+  </div>
+
+  <div class="compare" id="compareBox" hidden>
+    <div class="card">
+      <div class="hrow"><h2 class="cmpHead">方案比较</h2><button data-close="compareBox">关闭</button></div>
+      <div class="cmpBody"></div>
+    </div>
+  </div>
+</div>
+<script src="./plan-viewer.js"></script>
+</body>
+</html>

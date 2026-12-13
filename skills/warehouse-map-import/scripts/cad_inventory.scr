@@ -1,0 +1,13 @@
+(setq out (open (strcat (getvar "DWGPREFIX") "cad-extract.txt") "w"))
+(write-line (vl-prin1-to-string (list "HEADER" (getvar "ACADVER") (getvar "INSUNITS"))) out)
+(setq rec (tblnext "LAYER" T))
+(while rec (write-line (vl-prin1-to-string (list "LAYER" (cdr (assoc 2 rec)) (cdr (assoc 70 rec)) (cdr (assoc 62 rec)))) out) (setq rec (tblnext "LAYER")))
+(setq rec (tblnext "BLOCK" T))
+(while rec (if (/= 0 (logand (cdr (assoc 70 rec)) 12)) (write-line (vl-prin1-to-string (list "XREF" (cdr (assoc 2 rec)) (cdr (assoc 1 rec)))) out)) (setq rec (tblnext "BLOCK")))
+(setq ss (ssget "_X" '((410 . "Model"))) i 0)
+(while (and ss (< i (sslength ss))) (setq d (entget (ssname ss i))) (write-line (vl-prin1-to-string (vl-remove-if-not '(lambda (a) (member (car a) '(0 1 2 3 5 8 10 11 12 13 14 38 39 40 41 42 43 50 51 62 70 90 210))) d)) out) (setq i (1+ i)))
+(write-line (vl-prin1-to-string (list "END" i)) out)
+(close out)
+_QUIT
+_Y
+

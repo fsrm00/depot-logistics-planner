@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>完成情况日历 · 物流规划</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/completion-calendar.css">
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal-nav.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true">日</span>
+      <div>
+        <strong>完成情况日历</strong>
+        <small>按已确认的完成回顾，逐日查看生产与配送实际</small>
+      </div>
+    </div>
+    <nav class="top-actions" aria-label="所属域与相关页面">
+      <a class="nav-link" href="/production">← 生产安排</a>
+      <a class="nav-link" href="/completion-review">完成回顾</a>
+      <a class="nav-link" href="/completion-review?tab=backlog">待办池</a>
+      <span class="nav-current" aria-current="page">完成日历</span>
+    </nav>
+  </header>
+
+  <main class="page">
+    <section class="page-heading" aria-labelledby="pageTitle">
+      <div>
+        <h1 id="pageTitle">完成情况日历</h1>
+        <p class="page-lead">逐日回看已确认的实际完成与配送；未记录不等于未完成。计划排程与回顾草稿不会显示为实际。</p>
+      </div>
+      <p class="head-month"><span id="calendarMonthLabel">—</span><small>当前视图</small></p>
+    </section>
+
+    <section class="control-card" aria-label="月份与筛选">
+      <div class="control-row">
+        <div class="month-switch" role="group" aria-label="月份切换">
+          <button id="calendarPrev" type="button" class="btn">‹ 上一月</button>
+          <label class="field month-field">月份
+            <input id="calendarMonth" type="month" aria-label="选择日历月份">
+          </label>
+          <button id="calendarNext" type="button" class="btn">下一月 ›</button>
+          <button id="calendarToday" type="button" class="btn">本月</button>
+          <button id="calendarLatest" type="button" class="btn" disabled title="尚无已确认实际日期">最近记录月</button>
+          <button id="calendarRefresh" type="button" class="btn btn-refresh">刷新</button>
+        </div>
+      </div>
+      <div class="control-row filter-row">
+        <label class="field">列车
+          <select id="calendarTrain" aria-label="按列车筛选">
+            <option value="">全部列车</option>
+          </select>
+        </label>
+        <label class="field">检修批次
+          <select id="calendarBatch" aria-label="按检修批次筛选">
+            <option value="">全部检修批次</option>
+          </select>
+        </label>
+        <p id="calendarFilterHint" class="filter-hint">当前筛选：全部列车 / 全部检修批次</p>
+      </div>
+    </section>
+
+    <div id="calendarStatus" class="status-banner is-loading" role="status" aria-live="polite">正在建立本机会话并读取日历…</div>
+
+    <section class="card summary-card" aria-labelledby="summaryTitle">
+      <div class="card-head">
+        <div>
+          <h2 id="summaryTitle">月汇总</h2>
+          <p class="hint">只统计已确认回顾；完成数为工序-车厢明细，不是列车数量。</p>
+        </div>
+        <span id="summaryMonth" class="month-chip">—</span>
+      </div>
+      <dl id="calendarSummary" class="summary-grid">
+        <div class="summary-item"><dt>确认回顾</dt><dd><strong>—</strong><span class="unit">份</span></dd></div>
+        <div class="summary-item"><dt>完成工序·车厢</dt><dd><strong>—</strong><span class="unit">项</span></dd></div>
+        <div class="summary-item"><dt>进行中记录</dt><dd><strong>—</strong><span class="unit">条</span></dd></div>
+        <div class="summary-item"><dt>异常</dt><dd><strong>—</strong><span class="unit">条</span></dd></div>
+        <div class="summary-item"><dt>配送记录</dt><dd><strong>—</strong><span class="unit">条</span></dd></div>
+        <div class="summary-item"><dt>有记录天数</dt><dd><strong>—</strong><span class="unit">天</span></dd></div>
+      </dl>
+      <details class="calendar-notes"><summary>统计口径与最近记录</summary><p id="calendarBasis" class="basis">正在读取数据依据…</p></details>
+    </section>
+
+    <div class="calendar-layout">
+      <section class="card calendar-card" aria-labelledby="calendarTitle">
+        <div class="card-head calendar-head">
+          <div>
+            <h2 id="calendarTitle">逐日月历</h2>
+            <p class="hint">周一至周日；点击日期查看当日确认回顾与完成、配送条数。</p>
+          </div>
+          <ul class="legend" aria-label="日历图例">
+            <li><span class="legend-dot ok" aria-hidden="true"></span>完成</li>
+            <li><span class="legend-dot run" aria-hidden="true"></span>进行中</li>
+            <li><span class="legend-dot bad" aria-hidden="true"></span>异常</li>
+          </ul>
+        </div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+        </div>
+        <div id="calendarGrid" class="calendar-grid" role="group" aria-label="逐日月历">
+          <div class="calendar-placeholder">
+            <span class="spinner" aria-hidden="true"></span>
+            <p>正在读取日历…</p>
+          </div>
+        </div>
+      </section>
+
+      <aside class="card details-card" aria-labelledby="detailsTitle">
+        <div class="card-head">
+          <div>
+            <h2 id="detailsTitle">当日明细</h2>
+            <p class="hint">确认回顾、完成与配送条数</p>
+          </div>
+        </div>
+        <div id="calendarDayDetails" class="details-body" aria-live="polite">
+          <div class="details-empty">
+            <p>点击日历中的日期查看当日明细。</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="page-footer">
+      <p>完成数为工序-车厢明细，不是列车数量；配送仅统计条数，不累加物料数量。</p>
+      <p>只读页面，不提供登记或修改入口。更正保存但未确认时，仍以最近一次确认结果为实际。</p>
+    </footer>
+  </main>
+
+  <script src="/completion-calendar.js"></script>
+</body>
+</html>

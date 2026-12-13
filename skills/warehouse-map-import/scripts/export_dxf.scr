@@ -1,0 +1,7 @@
+(setq cad-out (strcat (getvar "DWGPREFIX") "cad-export.dxf") old-filedia (getvar "FILEDIA"))
+(setvar "FILEDIA" 0)
+(if (findfile cad-out) (princ "\nCAD_EXPORT_OUTPUT_EXISTS") (command "_.DXFOUT" cad-out "16"))
+(setvar "FILEDIA" old-filedia)
+_QUIT
+_Y
+

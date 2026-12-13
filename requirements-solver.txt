@@ -1,0 +1,3 @@
+ezdxf==1.4.5
+ortools==9.14.6206
+shapely==2.1.2

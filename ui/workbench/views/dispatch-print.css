@@ -1,0 +1,857 @@
+/* W2-2 运输求解与配送单：视图样式 + A4 分页打印（仅本视图 print 时启用 td-print-mode） */
+.td-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.td-view .wb-card {
+  margin-bottom: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* 顶部控制栏                                                          */
+/* ------------------------------------------------------------------ */
+.td-toolbar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+}
+
+.td-field-wide {
+  grid-column: span 2;
+}
+
+.td-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.td-inline .wb-select,
+.td-inline .wb-input {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.td-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wb-text-secondary);
+  padding-bottom: 7px;
+}
+
+.td-check input {
+  width: 15px;
+  height: 15px;
+}
+
+.td-solve-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--wb-border);
+}
+
+.td-clock {
+  font-family: var(--wb-mono);
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--wb-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.td-solve-state {
+  font-size: 12.5px;
+  color: var(--wb-text-secondary);
+}
+
+.td-btn-armed {
+  background: var(--wb-danger) !important;
+  border-color: var(--wb-danger) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(196, 43, 28, 0.16);
+}
+
+.td-progress {
+  position: relative;
+  flex: 1 1 180px;
+  height: 8px;
+  min-width: 120px;
+  background: var(--wb-surface-alt);
+  border: 1px solid var(--wb-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.td-progress > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #155eef, #0b6bcb);
+  transition: width 0.2s linear;
+}
+
+.td-progress.is-over > span {
+  background: linear-gradient(90deg, #c42b1c, #a15c07);
+}
+
+/* ------------------------------------------------------------------ */
+/* 首屏结论大卡                                                        */
+/* ------------------------------------------------------------------ */
+.td-verdict {
+  border-left: 5px solid var(--wb-border-strong);
+}
+
+.td-verdict.is-ok {
+  border-left-color: var(--wb-ok);
+}
+
+.td-verdict.is-warn {
+  border-left-color: var(--wb-warn);
+}
+
+.td-verdict.is-error {
+  border-left-color: var(--wb-danger);
+}
+
+.td-verdict-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.td-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.td-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 12px;
+  font-size: 13px;
+  color: var(--wb-text-secondary);
+}
+
+.td-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(146px, 1fr));
+  gap: 10px;
+}
+
+.td-kpi-note.is-warn {
+  color: var(--wb-warn);
+  font-weight: 700;
+}
+
+.td-blocker-banner {
+  margin-top: 12px;
+  margin-bottom: 0;
+}
+
+.td-blocker-banner ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.td-blocker-banner li + li {
+  margin-top: 6px;
+}
+
+.td-banner-title {
+  font-weight: 800;
+  font-size: 13.5px;
+}
+
+.td-diagnosis {
+  margin-top: 12px;
+  border: 1px solid var(--wb-danger-border);
+  background: var(--wb-danger-bg);
+  border-radius: 8px;
+  padding: 10px 13px;
+}
+
+.td-diagnosis h4 {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  color: #8f1d12;
+}
+
+.td-diagnosis ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #8f1d12;
+  font-size: 13px;
+}
+
+.td-diagnosis li + li {
+  margin-top: 5px;
+}
+
+.td-diagnosis code {
+  font-family: var(--wb-mono);
+  font-size: 11.5px;
+  background: rgba(196, 43, 28, 0.1);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.td-preflight {
+  margin-top: 12px;
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  background: var(--wb-surface-alt);
+  padding: 8px 12px;
+}
+
+.td-preflight > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--wb-text-secondary);
+}
+
+.td-check-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 12.5px;
+}
+
+.td-check-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  padding: 4px 0;
+  border-top: 1px dashed var(--wb-border);
+  overflow-wrap: anywhere;
+}
+
+.td-check-state {
+  flex: 0 0 auto;
+  font-weight: 800;
+}
+
+.td-check-state.is-passed {
+  color: var(--wb-ok);
+}
+
+.td-check-state.is-warning {
+  color: var(--wb-warn);
+}
+
+.td-check-state.is-blocked {
+  color: var(--wb-danger);
+}
+
+.td-estimates {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--wb-text-secondary);
+}
+
+.td-estimates > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.td-estimates ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ */
+/* 计划配送物料明细 & 底图点位映射                                     */
+/* ------------------------------------------------------------------ */
+.td-materials-table {
+  font-size: 12.5px;
+}
+
+.td-materials-table td.is-note {
+  color: var(--wb-text-muted);
+  font-style: italic;
+}
+
+.td-unit-missing {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--wb-danger-bg);
+  color: var(--wb-danger);
+  border: 1px solid var(--wb-danger-border);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.td-unit-ok {
+  color: var(--wb-text-secondary);
+}
+
+.td-map-mapping {
+  margin-top: 10px;
+  border: 1px solid var(--wb-warn-border);
+  background: var(--wb-warn-bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.td-map-mapping h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #7c4504;
+}
+
+.td-map-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.td-map-map-row code {
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ */
+/* 单据区域                                                            */
+/* ------------------------------------------------------------------ */
+.td-sheets-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.td-sheets-toolbar .wb-field {
+  min-width: 132px;
+}
+
+.td-sheet-banner {
+  margin-bottom: 10px;
+}
+
+.td-sheet-page {
+  background: #ffffff;
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 0 0 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.td-sheet-head {
+  border-bottom: 2px solid var(--wb-text);
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.td-sheet-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.td-sheet-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--wb-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.td-watermark {
+  margin-top: 8px;
+  padding: 5px 9px;
+  border: 2px dashed var(--wb-danger);
+  border-radius: 4px;
+  color: var(--wb-danger);
+  background: #fff5f4;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.td-watermark.is-soft {
+  border-color: var(--wb-warn);
+  color: #7c4504;
+  background: #fffaef;
+}
+
+.td-trip {
+  margin-bottom: 12px;
+  min-width: 0;
+}
+
+.td-trip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  background: var(--wb-surface-alt);
+  border: 1px solid var(--wb-border);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+
+.td-trip-no {
+  font-weight: 800;
+  font-size: 13.5px;
+}
+
+.td-trip-code {
+  font-family: var(--wb-mono);
+  font-size: 12px;
+  color: var(--wb-text-secondary);
+}
+
+.td-trip-clock {
+  font-family: var(--wb-mono);
+  font-size: 12.5px;
+  color: var(--wb-text);
+}
+
+.td-trip-note {
+  font-size: 12px;
+  color: var(--wb-text-secondary);
+}
+
+.td-stop {
+  border: 1px solid var(--wb-border);
+  border-radius: 6px;
+  padding: 8px 9px;
+  margin-top: 8px;
+  min-width: 0;
+}
+
+.td-stop-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.td-stop-time {
+  font-family: var(--wb-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wb-text-secondary);
+}
+
+.td-stop-task {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--wb-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.td-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-top: 6px;
+}
+
+.td-sheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.td-sheet-table caption {
+  caption-side: top;
+  text-align: left;
+  font-size: 12px;
+  color: var(--wb-text-muted);
+  padding-bottom: 4px;
+}
+
+.td-sheet-table th,
+.td-sheet-table td {
+  border: 1px solid var(--wb-border);
+  padding: 4px 7px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.td-sheet-table th {
+  background: var(--wb-surface-alt);
+  color: var(--wb-text-secondary);
+  font-weight: 700;
+}
+
+.td-sheet-table td.is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.td-sheet-table tr.is-note-row td {
+  color: var(--wb-text-muted);
+  font-style: italic;
+}
+
+.td-conservation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12.5px;
+}
+
+.td-conservation ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--wb-danger);
+}
+
+.td-sign-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--wb-border-strong);
+  font-size: 12.5px;
+  color: var(--wb-text-secondary);
+}
+
+.td-sign-row span {
+  white-space: nowrap;
+}
+
+.td-sheets-body.is-superseded {
+  position: relative;
+  opacity: 0.62;
+  filter: grayscale(0.55);
+}
+
+.td-lock-note {
+  margin-bottom: 10px;
+}
+
+/* ------------------------------------------------------------------ */
+/* 轨迹回放                                                            */
+/* ------------------------------------------------------------------ */
+.td-replay > summary {
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--wb-text);
+  list-style: none;
+}
+
+.td-replay > summary::-webkit-details-marker {
+  display: none;
+}
+
+.td-replay > summary::before {
+  content: "▸ ";
+  color: var(--wb-primary);
+}
+
+.td-replay[open] > summary::before {
+  content: "▾ ";
+}
+
+.td-replay-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--wb-text-secondary);
+}
+
+.td-replay-body {
+  margin-top: 10px;
+}
+
+.td-replay-body .wb-iframe {
+  height: 680px;
+}
+
+.td-replay-hint {
+  font-size: 12.5px;
+  color: var(--wb-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.td-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* 响应式：1024×768 与 390×844                                        */
+/* ------------------------------------------------------------------ */
+@media (max-width: 1120px) {
+  .td-field-wide {
+    grid-column: span 1;
+  }
+  .td-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+  }
+  .td-replay-body .wb-iframe {
+    height: 520px;
+  }
+}
+
+@media (max-width: 768px) {
+  .td-toolbar-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 8px;
+  }
+  .td-toolbar-grid .td-field-wide,
+  .td-toolbar-grid .td-check {
+    grid-column: 1 / -1;
+  }
+  .td-check {
+    padding-bottom: 2px;
+  }
+  .td-solve-line {
+    margin-top: 8px;
+    padding-top: 8px;
+    gap: 8px;
+  }
+  .td-clock {
+    font-size: 15px;
+  }
+  .td-sheet-page {
+    padding: 10px;
+  }
+  .td-sheet-title {
+    font-size: 14.5px;
+  }
+  .td-table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .td-sheet-table {
+    font-size: 11.5px;
+    min-width: 520px;
+  }
+  .td-sheet-table th,
+  .td-sheet-table td {
+    padding: 3px 5px;
+  }
+  .td-map-map-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .td-replay-body .wb-iframe {
+    height: 460px;
+  }
+  .td-sign-row {
+    gap: 6px 14px;
+  }
+}
+
+@media (max-width: 430px) {
+  .td-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .td-status-line {
+    font-size: 12.5px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* A4 打印：仅打印当前单据（水印 + 签收栏），逐车/逐单据分页           */
+/* ------------------------------------------------------------------ */
+.td-print-blocked-only {
+  display: none;
+}
+
+@page td-sheets {
+  size: A4 portrait;
+  margin: 12mm 10mm;
+}
+
+@media print {
+  #view-transport-dispatch:not([hidden]) .td-view > .wb-card:not(#tdSheetsCard),
+  #view-transport-dispatch:not([hidden]) #tdConclusionHost,
+  #view-transport-dispatch:not([hidden]) #tdSheetsCard > *:not(#tdPrintArea) {
+    display: none !important;
+  }
+
+  #tdPrintArea .td-sheets-body.is-superseded .td-sheet-page {
+    display: none !important;
+  }
+
+  #tdPrintArea .td-sheets-body.is-superseded .td-print-blocked-only {
+    display: block !important;
+    border: 2px solid #991b1b !important;
+    border-radius: 6px !important;
+    padding: 16px 18px !important;
+    margin: 12px 0 !important;
+    color: #991b1b !important;
+    background: #ffffff !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+  }
+
+  body.td-print-mode {
+    background: #ffffff;
+  }
+
+  body.td-print-mode .wb-topbar,
+  body.td-print-mode .wb-sidebar,
+  body.td-print-mode .wb-bottom-nav,
+  body.td-print-mode .wb-drawer-backdrop,
+  body.td-print-mode .wb-toast-host,
+  body.td-print-mode .wb-view-header,
+  body.td-print-mode .no-print {
+    display: none !important;
+  }
+
+  body.td-print-mode .wb-layout {
+    display: block !important;
+    min-height: 0 !important;
+  }
+
+  body.td-print-mode .wb-main {
+    padding: 0 !important;
+  }
+
+  body.td-print-mode .wb-view {
+    display: none !important;
+  }
+
+  body.td-print-mode #view-transport-dispatch {
+    display: block !important;
+  }
+
+  body.td-print-mode #view-transport-dispatch .td-view > .wb-card:not(#tdSheetsCard),
+  body.td-print-mode #tdConclusionHost {
+    display: none !important;
+  }
+
+  body.td-print-mode #tdSheetsCard {
+    display: block !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body.td-print-mode #tdSheetsCard > *:not(#tdPrintArea) {
+    display: none !important;
+  }
+
+  body.td-print-mode #tdPrintArea {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  body.td-print-mode #tdPrintArea .td-sheets-body,
+  body.td-print-mode #tdPrintArea .td-sheets-body.is-superseded {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+
+  body.td-print-mode .td-sheet-page {
+    page: td-sheets;
+    break-after: page;
+    page-break-after: always;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+  }
+
+  body.td-print-mode .td-sheet-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  body.td-print-mode .td-sheet-head {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  body.td-print-mode .td-trip-head,
+  body.td-print-mode .td-stop-head {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  body.td-print-mode .td-trip {
+    break-inside: auto;
+  }
+
+  body.td-print-mode .td-sheet-table {
+    font-size: 10pt;
+    table-layout: fixed;
+    width: 100% !important;
+  }
+
+  body.td-print-mode .td-sheet-table thead {
+    display: table-header-group;
+  }
+
+  body.td-print-mode .td-sheet-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body.td-print-mode .td-table-scroll {
+    overflow: visible !important;
+    width: 100% !important;
+  }
+
+  body.td-print-mode .td-watermark {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.td-print-mode .td-sign-row {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-top: 10mm;
+  }
+
+  body.td-print-mode .td-sheet-banner,
+  body.td-print-mode .td-sheet-foot {
+    display: none !important;
+  }
+
+  body.td-print-mode .td-lock-note {
+    display: none !important;
+  }
+}

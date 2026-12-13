@@ -1,0 +1,672 @@
+/* W2-3 资料库、2C 参数模板中心与场地图纸桥接视图专属样式
+   只补充 shell.css 未覆盖的局部样式；1440×900 / 1024×768 / 390×844 均不产生整页横向溢出。 */
+
+.fc-root,
+.fc-panel,
+.fc-panel * {
+  min-width: 0;
+}
+
+.fc-panel[hidden] {
+  display: none !important;
+}
+
+.fc-tabs {
+  margin-bottom: 14px;
+}
+
+.fc-tabs .wb-tab {
+  flex: 0 1 auto;
+}
+
+/* 顶部小工具条与表单排布 ------------------------------------------------ */
+.fc-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+
+.fc-inline-form .wb-field {
+  flex: 1 1 180px;
+}
+
+.fc-inline-form .fc-field-sm {
+  flex: 0 1 200px;
+}
+
+.fc-inline-form .wb-btn {
+  flex: 0 0 auto;
+}
+
+.fc-form-grid {
+  margin-bottom: 10px;
+}
+
+.fc-actions {
+  margin-top: 12px;
+}
+
+.fc-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fc-hint {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--wb-text-muted);
+  word-break: break-word;
+}
+
+.fc-hint.is-ok {
+  color: var(--wb-ok);
+}
+
+.fc-hint.is-warn {
+  color: var(--wb-warn);
+}
+
+.fc-hint.is-error {
+  color: var(--wb-danger);
+}
+
+.fc-hint strong {
+  color: var(--wb-text);
+}
+
+.fc-mini {
+  font-size: 11.5px;
+  color: var(--wb-text-muted);
+}
+
+.fc-check {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wb-text-secondary);
+  cursor: pointer;
+}
+
+.fc-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  flex: 0 0 auto;
+  accent-color: var(--wb-primary);
+}
+
+.fc-check.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.fc-section-note {
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--wb-surface-alt);
+  border: 1px solid var(--wb-border);
+  font-size: 12.5px;
+  color: var(--wb-text-secondary);
+}
+
+.fc-key {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--wb-text-secondary);
+  font-family: var(--wb-mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* 表格 ---------------------------------------------------------------- */
+.fc-table-wrap {
+  margin-top: 10px;
+}
+
+.fc-table {
+  font-size: 12.8px;
+}
+
+.fc-table td {
+  vertical-align: middle;
+}
+
+.fc-table .wb-input,
+.fc-table .wb-select {
+  padding: 5px 8px;
+  font-size: 12.8px;
+}
+
+.fc-table td.fc-td-actions {
+  white-space: nowrap;
+}
+
+.fc-table td.fc-td-actions .wb-btn {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.fc-table .fc-col-id .wb-input {
+  font-family: var(--wb-mono);
+}
+
+.fc-table-note {
+  margin: 0;
+  padding: 14px 10px;
+  text-align: center;
+  color: var(--wb-text-muted);
+}
+
+/* 差异核对预览 -------------------------------------------------------- */
+.fc-preview-host {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--wb-border-strong);
+}
+
+.fc-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.fc-preview-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.fc-diff-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.fc-diff-card {
+  background: var(--wb-surface-alt);
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  padding: 10px 11px;
+}
+
+.fc-diff-card.is-ok {
+  background: var(--wb-ok-bg);
+  border-color: var(--wb-ok-border);
+}
+
+.fc-diff-card.is-warn {
+  background: var(--wb-warn-bg);
+  border-color: var(--wb-warn-border);
+}
+
+.fc-diff-card.is-danger {
+  background: var(--wb-danger-bg);
+  border-color: var(--wb-danger-border);
+}
+
+.fc-diff-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--wb-text-secondary);
+  margin-bottom: 2px;
+}
+
+.fc-diff-count {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--wb-text);
+}
+
+.fc-diff-names {
+  margin: 6px 0 0;
+  padding: 0 0 0 16px;
+  list-style: disc;
+  font-size: 12px;
+  color: var(--wb-text-secondary);
+  max-height: 132px;
+  overflow-y: auto;
+  word-break: break-word;
+}
+
+.fc-diff-empty {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--wb-text-muted);
+}
+
+.fc-recon-block {
+  margin-top: 12px;
+}
+
+.fc-recon-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fc-recon-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  background: #ffffff;
+}
+
+.fc-recon-item.is-resolved {
+  background: var(--wb-ok-bg);
+  border-color: var(--wb-ok-border);
+}
+
+.fc-recon-text {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 12.8px;
+  word-break: break-word;
+}
+
+.fc-recon-text strong {
+  display: block;
+  font-size: 13px;
+}
+
+.fc-recon-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.fc-recon-controls .wb-select {
+  flex: 1 1 170px;
+  min-width: 140px;
+}
+
+.fc-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--wb-text-secondary);
+}
+
+/* 参数版本列表 -------------------------------------------------------- */
+.fc-version-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.fc-version-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.fc-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #ffffff;
+}
+
+.fc-version.is-current {
+  border-color: rgba(21, 94, 239, 0.5);
+  box-shadow: 0 0 0 2px rgba(21, 94, 239, 0.12);
+}
+
+.fc-version.is-archived {
+  background: var(--wb-surface-alt);
+  opacity: 0.92;
+}
+
+.fc-version-main {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.fc-version-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+}
+
+.fc-version-title strong {
+  word-break: break-word;
+}
+
+.fc-version-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--wb-text-secondary);
+  word-break: break-word;
+}
+
+.fc-version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.fc-version-actions .wb-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.fc-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--wb-border);
+  background: var(--wb-surface-alt);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--wb-text-secondary);
+  white-space: nowrap;
+}
+
+.fc-tag.is-field_trial {
+  background: var(--wb-warn-bg);
+  border-color: var(--wb-warn-border);
+  color: var(--wb-warn);
+}
+
+.fc-tag.is-field_verified {
+  background: var(--wb-ok-bg);
+  border-color: var(--wb-ok-border);
+  color: var(--wb-ok);
+}
+
+.fc-tag.is-synthetic {
+  background: var(--wb-trial-bg);
+  border-color: var(--wb-trial-border);
+  color: var(--wb-trial);
+}
+
+/* 高级 JSON 折叠区 ---------------------------------------------------- */
+.fc-json {
+  margin: 0;
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--wb-surface-alt);
+}
+
+.fc-json > summary {
+  cursor: pointer;
+  font-size: 12.8px;
+  font-weight: 600;
+  color: var(--wb-text-secondary);
+}
+
+.fc-json .wb-textarea {
+  margin-top: 10px;
+  min-height: 220px;
+}
+
+.fc-json .wb-row {
+  margin-top: 8px;
+}
+
+/* 场地图纸与 iframe --------------------------------------------------- */
+.fc-map-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 12px;
+}
+
+.fc-map-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.fc-map-loader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.fc-map-loader .wb-select {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.fc-frame-slot {
+  width: 100%;
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.fc-frame-slot[hidden] {
+  display: none !important;
+}
+
+.fc-iframe {
+  display: block;
+  width: 100%;
+  height: 700px;
+  border: none;
+}
+
+.fc-frame-slot .wb-empty {
+  margin: 12px;
+}
+
+/* 系统与数据维护视图 --------------------------------------------------- */
+.fc-admin-kpis {
+  margin-bottom: 12px;
+}
+
+.fc-admin-form {
+  margin-top: 10px;
+}
+
+.fc-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.fc-admin-backups {
+  margin-top: 10px;
+}
+
+.fc-backup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 11px;
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  background: #ffffff;
+}
+
+.fc-backup-name {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-family: var(--wb-mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.fc-backup-meta {
+  font-size: 12px;
+  color: var(--wb-text-muted);
+}
+
+.fc-run-table td {
+  vertical-align: middle;
+}
+
+.fc-runs-scroll {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+/* 响应式：1024×768 平板 ------------------------------------------------ */
+@media (max-width: 1120px) {
+  .fc-diff-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fc-iframe {
+    height: 600px;
+  }
+}
+
+/* 响应式：390×844 手机端（表格转卡片，避免整页横向溢出） ---------------- */
+@media (max-width: 768px) {
+  .fc-inline-form {
+    align-items: stretch;
+  }
+
+  .fc-inline-form .wb-field,
+  .fc-inline-form .fc-field-sm,
+  .fc-inline-form .wb-btn {
+    flex: 1 1 100%;
+  }
+
+  .fc-diff-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fc-recon-item {
+    align-items: stretch;
+  }
+
+  .fc-recon-controls {
+    width: 100%;
+  }
+
+  .fc-recon-controls .wb-select {
+    flex: 1 1 100%;
+  }
+
+  .fc-version-actions {
+    width: 100%;
+  }
+
+  .fc-version-actions .wb-btn {
+    flex: 1 1 auto;
+  }
+
+  .fc-table thead {
+    display: none;
+  }
+
+  .fc-table,
+  .fc-table tbody,
+  .fc-table tr,
+  .fc-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .fc-table tr {
+    border: 1px solid var(--wb-border);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    padding: 6px 9px;
+    background: var(--wb-surface);
+  }
+
+  .fc-table td {
+    border-bottom: 1px dashed var(--wb-border);
+    padding: 6px 0;
+  }
+
+  .fc-table tr td:last-child {
+    border-bottom: none;
+  }
+
+  .fc-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--wb-text-muted);
+    margin-bottom: 2px;
+  }
+
+  .fc-table td.fc-td-actions {
+    text-align: left;
+  }
+
+  .fc-iframe {
+    height: 480px;
+  }
+
+  .fc-backup-name {
+    flex: 1 1 100%;
+  }
+
+  .fc-backup-row .wb-btn {
+    flex: 1 1 auto;
+  }
+
+  .fc-runs-scroll {
+    max-height: none;
+  }
+}
+
+@media print {
+  .fc-tabs,
+  .fc-map-switch,
+  .fc-map-loader,
+  .fc-frame-slot,
+  .fc-actions,
+  .fc-version-actions {
+    display: none !important;
+  }
+
+  .fc-panel[hidden] {
+    display: none !important;
+  }
+}

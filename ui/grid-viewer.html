@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>网格障碍路由只读查看器 · S5</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="./grid-viewer.css">
+<link rel="stylesheet" href="/portal.css">
+<script src="/portal-nav.js" defer></script>
+</head>
+<body>
+<div id="app" data-readonly="true">
+  <header class="hdr">
+    <div class="hrow">
+      <div class="brand">网格障碍路由（只读） <small>grid_vrptw 0.1.0 · 派生障碍测试，非原 Solomon 成绩</small></div>
+      <nav class="links">
+        <a id="planLink" href="/plan-viewer">欧氏方案查看器</a>
+        <a id="homeLink" href="/logistics" title="本页只读，不会改动方案">← 物流规划</a>
+      </nav>
+      <div class="badges">
+        <span class="badge plan">派生障碍测试 · 非实绩</span>
+        <span class="badge warn" id="exhaustiveBadge">候选集合 exhaustive=false（非最优枚举）</span>
+        <span class="badge" id="modeChip">数据源未定</span>
+        <span class="badge" id="fixtureBadge" hidden>示意夹具（非真实结果）</span>
+      </div>
+    </div>
+    <div class="core">
+      <div class="search" id="summaryLine"></div>
+      <div class="bar" id="gridWarn" hidden></div>
+    </div>
+    <details class="tech" id="techDetails" data-tech="1">
+      <summary>技术详情（身份 / 网格 / 路由 profile）</summary>
+      <div class="meta" id="identity"></div>
+      <div class="meta facts" id="facts"></div>
+    </details>
+  </header>
+
+  <main class="main">
+    <aside class="left">
+      <div class="sect">图层</div>
+      <label class="chk"><input type="checkbox" id="layerTerrain" checked> 地形</label>
+      <label class="chk"><input type="checkbox" id="layerBlocked" checked> 墙体/障碍</label>
+      <label class="chk"><input type="checkbox" id="layerPaths" checked> 逐格路径</label>
+      <label class="chk"><input type="checkbox" id="layerNodes" checked> 节点</label>
+      <div class="sect">路线（点选）</div>
+      <div class="vlist" id="routeList"></div>
+      <div class="sect">地形图例</div>
+      <div class="legend" id="legend"></div>
+      <p class="hint">只画后端 <code>Result.routes[].legs[].cells</code> 的逐格折线；四邻接，<b>不画穿墙直线</b>。本轮不提供时间回放（后端未给逐格时序）。</p>
+    </aside>
+
+    <section class="mapwrap">
+      <div class="maptip">网格为保存画板（origin top_left，x 向右 / y 向下）；通行仅 ground/aisle 的四邻接 BFS。</div>
+      <svg id="map" class="map" xmlns="http://www.w3.org/2000/svg">
+        <g id="mapRoot">
+          <g id="cellLayer"></g>
+          <g id="pathLayer"></g>
+          <g id="nodeLayer"></g>
+          <g id="labelLayer"></g>
+        </g>
+      </svg>
+      <div class="maptipbox" id="mapTip" hidden></div>
+      <div class="mapfoot"><span id="cursorInfo">—</span></div>
+    </section>
+
+    <aside class="right">
+      <div class="sect">详情</div>
+      <div id="detail" class="detail"></div>
+      <div class="sect">候选集合</div>
+      <div id="candidates" class="detail"></div>
+      <div class="sect">独立校验</div>
+      <div id="validation" class="detail"></div>
+    </aside>
+  </main>
+
+  <div class="state" id="stateBox" hidden>
+    <div class="card"><span class="chip"></span><h2>状态</h2><p></p><div style="margin-top:12px"><a class="nav-link" href="/logistics">← 返回物流规划</a></div></div>
+  </div>
+</div>
+<script src="./grid-viewer.js"></script>
+</body>
+</html>

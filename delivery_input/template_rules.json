@@ -1,0 +1,690 @@
+{
+  "rules_version": "1.0.0-20261207",
+  "description": "市域轨交架修项目固定模板（物料包BOM + 生产计划）确定性中间处理规则表。仅依据文档固定字段进行标准化分类、映射与分级，不做AI猜测，不静默删除任何BOM行。",
+  "daily_shift_model": {
+    "mode": "4_plus_4_with_lunch",
+    "am_slots": 4,
+    "pm_slots": 4,
+    "hour_s": 3600,
+    "lunch_break_s": 5400,
+    "lead_time_s": 900,
+    "full_day_end_s": 34200,
+    "clock_reference_note": "实际作息 08:30-12:00、13:30-18:00；建模统一按 4h上午(0..14400s) + 1.5h午休(14400..19800s) + 4h下午(19800..34200s) 计算。"
+  },
+  "car_formation": {
+    "1": "TC",
+    "2": "M1",
+    "3": "M2",
+    "4": "M3",
+    "5": "M1",
+    "6": "TC"
+  },
+  "branch_l2_patterns": {
+    "TC": ["TC车架修"],
+    "M1": ["M1车架修"],
+    "M2": ["M2车架修"],
+    "M3": ["M3车架修"],
+    "ALL_GANGWAY": ["贯通道检修"],
+    "ALL_COUPLER": ["车钩安装"],
+    "ALL_COUPLING": ["车辆编组连挂"],
+    "ALL_CAB_LOCK": ["司机室间壁门门锁改造"],
+    "ALL_BRAKE_PAD": ["制动闸片安装"],
+    "ALL_DESK_PANEL": ["司机台面板整改"]
+  },
+  "remark_highlight_rules": [
+    {
+      "flag": "delete_marked",
+      "label": "备注含删除（已无视）",
+      "level": "none",
+      "keywords": ["删除", "不拆卸删除"]
+    },
+    {
+      "flag": "vendor_supplied",
+      "label": "厂家自带/提供",
+      "level": "warn",
+      "keywords": ["厂家自带", "厂家提供", "由受流器厂家提供"]
+    },
+    {
+      "flag": "changed_or_added",
+      "label": "新增/修订/变更",
+      "level": "info",
+      "keywords": ["新增", "修订", "变更", "改为", "调整", "合并"]
+    }
+  ],
+  "material_tiers": {
+    "A_heavy_major": {
+      "label": "A类·大重件主件",
+      "description": "BOM节点含行项目类型X主件，或包含TON级大宗物料/重型总成",
+      "cargo_mass_kg": 350.0,
+      "load_s": 180,
+      "unload_s": 180,
+      "vehicle_type": "FORK_2T",
+      "vehicle_capacity_kg": 2000.0,
+      "carrier_tool_type": "T_PALLET_1T",
+      "carrier_tool_net_kg": 1000.0,
+      "carrier_tool_tare_kg": 15.0
+    },
+    "B_medium_component": {
+      "label": "B类·常规部件/多行检修包",
+      "description": "无X主件，但包含较多组件（有效行>=8）或含KG/TAO/M类成套件",
+      "cargo_mass_kg": 120.0,
+      "load_s": 120,
+      "unload_s": 120,
+      "vehicle_type": "FORK_2T",
+      "vehicle_capacity_kg": 2000.0,
+      "carrier_tool_type": "T_PALLET_1T",
+      "carrier_tool_net_kg": 1000.0,
+      "carrier_tool_tare_kg": 15.0
+    },
+    "C_light_consumable": {
+      "label": "C类·紧固件/耗材辅料包",
+      "description": "紧固件、垫圈、胶粘剂、润滑脂等标准小件包（无需专用工装）",
+      "cargo_mass_kg": 35.0,
+      "load_s": 120,
+      "unload_s": 120,
+      "vehicle_type": "FORK_2T",
+      "vehicle_capacity_kg": 2000.0,
+      "carrier_tool_type": null,
+      "carrier_tool_net_kg": 0.0,
+      "carrier_tool_tare_kg": 0.0
+    }
+  },
+  "heavy_process_keywords": [
+    "蓄电池",
+    "贯通道",
+    "排障器",
+    "车钩",
+    "空调",
+    "制动电阻",
+    "受流器",
+    "风源",
+    "制动控制单元",
+    "落车"
+  ],
+  "process_mapping_rules": [
+    {
+      "rule_id": "R01_BATTERY_MAINT",
+      "process_names": ["蓄电池检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["蓄电池检修"]
+      }
+    },
+    {
+      "rule_id": "R02_BATTERY_BOX",
+      "process_names": ["蓄电池箱及控制箱检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["蓄电池箱及控制箱检修"]
+      }
+    },
+    {
+      "rule_id": "R03_BATTERY_INSTALL",
+      "process_names": ["蓄电池安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["蓄电池组安装"]
+      }
+    },
+    {
+      "rule_id": "R04_GANGWAY_MAINT",
+      "process_names": ["贯通道检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "ALL_GANGWAY": ["贯通道检修"]
+      }
+    },
+    {
+      "rule_id": "R05_GANGWAY_BELLOWS_INSTALL",
+      "process_names": ["贯通道折棚安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "ALL_GANGWAY": ["折棚检修"]
+      }
+    },
+    {
+      "rule_id": "R06_GANGWAY_ASSY_INSTALL",
+      "process_names": ["贯通道组成安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "ALL_COUPLING": ["贯通道安装"]
+      }
+    },
+    {
+      "rule_id": "R07_COUPLER_INSTALL",
+      "process_names": ["车钩安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "ALL_COUPLER": ["车钩安装"]
+      }
+    },
+    {
+      "rule_id": "R08_OBSTACLE_DEFLECTOR",
+      "process_names": ["排障器安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["排障器安装"]
+      }
+    },
+    {
+      "rule_id": "R09_SKIRT_INSTALL",
+      "process_names": ["裙板安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["裙板安装"]
+      }
+    },
+    {
+      "rule_id": "R10_WIPER_TANK",
+      "process_names": ["刮雨器及水箱检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["刮雨器及水箱检修"]
+      }
+    },
+    {
+      "rule_id": "R11_CAB_DESK_ELEC",
+      "process_names": ["司机台电气部件检修", "司机台电器部件检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["司机台电器部件检修"]
+      }
+    },
+    {
+      "rule_id": "R12_MASTER_CONTROLLER",
+      "process_names": ["司控器安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["司控器安装"]
+      }
+    },
+    {
+      "rule_id": "R13_CAB_HVAC",
+      "process_names": ["司机室空调安装", "司机室空调机组安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["司机室空调机组安装-A批次", "司机室空调机组安装"]
+      }
+    },
+    {
+      "rule_id": "R14_SALOON_HVAC",
+      "process_names": ["客室空调机组安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["TC车客室空调机组安装"],
+        "M1": ["客室空调机组安装"],
+        "M2": ["客室空调机组安装"],
+        "M3": ["客室空调机组安装"]
+      }
+    },
+    {
+      "rule_id": "R15_AIR_DUCT",
+      "process_names": ["客室风道检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["TC车空调风道检修"],
+        "M1": ["M车空调风道检修"],
+        "M2": ["M车空调风道检修"],
+        "M3": ["M车空调风道检修"]
+      }
+    },
+    {
+      "rule_id": "R16_PIS",
+      "process_names": ["PIS系统检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["PIS系统检修"],
+        "M1": ["PIS系统检修"],
+        "M2": ["PIS系统检修"],
+        "M3": ["PIS系统检修"]
+      }
+    },
+    {
+      "rule_id": "R17_SANDING_MAINT",
+      "process_names": ["撒砂装置检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["撒砂装置检修"],
+        "M1": ["撒砂装置检修"]
+      }
+    },
+    {
+      "rule_id": "R18_SANDING_CTRL_INSTALL",
+      "process_names": ["撒砂控制单元安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["撒砂控制箱安装-A批次", "撒砂控制箱安装"],
+        "M1": ["撒砂控制箱安装-A批次", "撒砂控制箱安装"]
+      }
+    },
+    {
+      "rule_id": "R19_BRAKE_RESISTOR",
+      "process_names": ["制动电阻安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "M1": ["M车制动电阻安装"],
+        "M2": ["M车制动电阻安装"],
+        "M3": ["M车制动电阻安装"]
+      }
+    },
+    {
+      "rule_id": "R20_AIR_SUPPLY",
+      "process_names": ["风源装置安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "M1": ["供风装置安装"]
+      }
+    },
+    {
+      "rule_id": "R21_AUX_AIR_SUPPLY",
+      "process_names": ["辅助升靴控制单元安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "M2": ["辅助供风单元安装"]
+      }
+    },
+    {
+      "rule_id": "R22_BCU_INSTALL",
+      "process_names": ["制动控制单元安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["TC车制动控制单元安装", "TC车辅助制动装置安装"],
+        "M1": ["M车制动控制单元安装", "M车辅助制动装置安装"],
+        "M2": ["M车制动控制单元安装", "M车辅助制动装置安装"],
+        "M3": ["M车制动控制单元安装", "M车辅助制动装置安装"]
+      }
+    },
+    {
+      "rule_id": "R23_BRAKE_VALVES_INSTALL",
+      "process_names": ["制动系统阀类安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["解钩电磁阀安装", "风笛电磁阀安装", "受流电磁阀安装", "气控阀安装", "TC车防滑阀模块安装", "高度阀安装"],
+        "M1": ["受流电磁阀安装", "气控阀安装", "M车防滑阀模块安装", "高度阀安装"],
+        "M2": ["受流电磁阀安装", "气控阀安装", "M车防滑阀模块安装", "高度阀安装"],
+        "M3": ["受流电磁阀安装", "气控阀安装", "M车防滑阀模块安装", "高度阀安装"]
+      }
+    },
+    {
+      "rule_id": "R24_BRAKE_SYSTEM_MAINT",
+      "process_names": ["制动系统检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["TC车制动系统检修"],
+        "M1": ["M1车制动系统检修"],
+        "M2": ["M2车制动系统检修"],
+        "M3": ["M3车制动系统检修"]
+      }
+    },
+    {
+      "rule_id": "R25_CURRENT_COLLECTOR",
+      "process_names": ["受流器安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["TC车受流器安装"],
+        "M1": ["M车受流器安装"],
+        "M2": ["M车受流器安装"],
+        "M3": ["M车受流器安装"]
+      }
+    },
+    {
+      "rule_id": "R26_UNDERFRAME_ELEC",
+      "process_names": ["车下电气检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["TC车下电气检修"],
+        "M1": ["M车车下电气检修"],
+        "M2": ["M车车下电气检修"],
+        "M3": ["M车车下电气检修"]
+      }
+    },
+    {
+      "rule_id": "R27_RELAY_INSTALL",
+      "process_names": ["继电器安装"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["继电器、按钮安装TC车"],
+        "M1": ["继电器安装M1车"],
+        "M2": ["继电器安装M2车"],
+        "M3": ["继电器安装M3车"]
+      }
+    },
+    {
+      "rule_id": "R28_DESK_PANEL_MOD",
+      "process_names": ["司控台面板改造"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "ALL_DESK_PANEL": ["司机台面板整改A批次", "司机台面板整改"]
+      }
+    },
+    {
+      "rule_id": "R29_CAB_DOOR_LOCK_MOD",
+      "process_names": ["隔间门锁改造"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "ALL_CAB_LOCK": ["司机室间壁门门锁改造"]
+      }
+    },
+    {
+      "rule_id": "R30_CAR_LOWERING",
+      "process_names": ["落车"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["落车前准备", "二系垂向减振器安装", "空气弹簧与车体连接", "中心销下盖安装", "抗蛇行减振器安装", "TC车转向架与车体软管安装"],
+        "M1": ["落车前准备", "二系垂向减振器安装", "空气弹簧与车体安装", "中心销下盖安装", "抗蛇行减振器安装", "M车转向架与车体软管安装"],
+        "M2": ["落车前准备", "二系垂向减振器安装", "空气弹簧与车体安装", "中心销下盖安装", "抗蛇行减振器安装", "M车转向架与车体软管安装"],
+        "M3": ["落车前准备", "二系垂向减振器安装", "空气弹簧与车体安装", "中心销下盖安装", "抗蛇行减振器安装", "M车转向架与车体软管安装"]
+      }
+    },
+    {
+      "rule_id": "R31_LOWERING_ADJUST",
+      "process_names": ["落车调整"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["落车后尺寸测量及调整"],
+        "M1": ["落车后尺寸测量及调整"],
+        "M2": ["落车后尺寸测量及调整"],
+        "M3": ["落车后尺寸测量及调整"]
+      }
+    },
+    {
+      "rule_id": "R32_BOGIE_MECH_CONN",
+      "process_names": ["转向架与车体机械连接"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["抗侧滚扭杆与车体连接"],
+        "M1": ["抗侧滚扭杆与车体连接"],
+        "M2": ["抗侧滚扭杆与车体连接"],
+        "M3": ["抗侧滚扭杆与车体连接"]
+      }
+    },
+    {
+      "rule_id": "R33_BOGIE_ELEC_CONN",
+      "process_names": ["转向架与车体电气连接"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["TC转向架与车体电气连接"],
+        "M1": ["M车转向架与车体电气连接"],
+        "M2": ["M车转向架与车体电气连接"],
+        "M3": ["M车转向架与车体电气连接"]
+      }
+    },
+    {
+      "rule_id": "R34_MECH_COUPLING",
+      "process_names": ["列车机械连挂"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "ALL_COUPLING": ["机械连挂"]
+      }
+    },
+    {
+      "rule_id": "R35_ELEC_COUPLING",
+      "process_names": ["列车电气连挂"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "ALL_COUPLING": ["电气连挂"]
+      }
+    },
+    {
+      "rule_id": "R36_INTERIOR_MAINT",
+      "process_names": ["司机室、客室内装检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["TC车内装检修"],
+        "M1": ["M车内装检修"],
+        "M2": ["M车内装检修"],
+        "M3": ["M车内装检修"]
+      }
+    },
+    {
+      "rule_id": "R37_FLANGE_LUBRICATION",
+      "process_names": ["轮缘润滑装置系统检修"],
+      "category": "material_delivery",
+      "branch_targets": {
+        "TC": ["轮缘润滑装置系统检修"]
+      }
+    }
+  ],
+  "non_material_classification": {
+    "disassembly_keywords": ["拆卸", "解编", "分离"],
+    "transfer_milestone_keywords": ["迁车", "转运", "更换工艺转向架", "固定架车区"],
+    "inspection_cleaning_test_keywords": [
+      "预检",
+      "分解检查",
+      "清洁",
+      "保护",
+      "称重",
+      "调试",
+      "试验",
+      "交检",
+      "上电前检查",
+      "动调前检查"
+    ]
+  },
+  "train_bom_index_rule": {
+    "min_train": 1,
+    "max_train": 50,
+    "lot1_max_train": 27,
+    "lot1_label": "A批次",
+    "lot2_label": "B批次",
+    "flange_mod": 3,
+    "flange_rem": 1,
+    "flange_label": "轮缘",
+    "normal_label": "普通",
+    "description": "1-27车对应A批次，28-50车对应B批次；1、4、7...(1+3x)车为轮缘润滑，其余为普通车。"
+  },
+  "remark_outbound_policy": {
+    "delete_marked": {
+      "outbound_included": true,
+      "policy_label": "备注含删除（已按规则无视，正常计入发料）"
+    },
+    "vendor_supplied": {
+      "outbound_included": false,
+      "policy_label": "厂家自带/提供，不由物料库发料"
+    },
+    "changed_or_added": {
+      "outbound_included": true,
+      "policy_label": "新增/修订照常发料（蓝标提醒）"
+    },
+    "qty_zero": {
+      "outbound_included": false,
+      "policy_label": "数量为0不计入出库（保留提示）"
+    }
+  },
+  "zone_dropoff_rules": {
+    "pickup": {
+      "loc_id": "STORE",
+      "preferred_names": ["物料库-发料接入点"]
+    },
+    "zones": [
+      {
+        "zone_key": "body_overhaul",
+        "region_label": "车体检修区",
+        "keywords": ["车体检修区"],
+        "loc_id": "DEST_BODY",
+        "preferred_names": ["车体检修区-全列接驳点", "车体检修区-接驳点"]
+      },
+      {
+        "zone_key": "lifting_16_17",
+        "region_label": "L-16&L-17架车区",
+        "keywords": ["架车区", "L-16&L-17", "L-16&17"],
+        "loc_id": "DEST_LIFT_16_17",
+        "preferred_names": ["L-16&17架车区-接驳点", "L-16&L-17架车区-接驳点"]
+      },
+      {
+        "zone_key": "roof_15",
+        "region_label": "L-15车顶作业区",
+        "keywords": ["车顶作业区", "L-15"],
+        "loc_id": "DEST_ROOF_15",
+        "preferred_names": ["L-15车顶作业区-接驳点"]
+      },
+      {
+        "zone_key": "weighing_16",
+        "region_label": "L-16落车称重区",
+        "keywords": ["落车称重区", "称重区"],
+        "loc_id": "DEST_WEIGH_16",
+        "preferred_names": ["L-16落车称重区-接驳点"]
+      },
+      {
+        "zone_key": "static_20_21",
+        "region_label": "L-20&L-21静调线",
+        "keywords": ["静调线", "L-20&L-21", "L-20&21", "解编"],
+        "loc_id": "DEST_STATIC_20_21",
+        "preferred_names": ["L-20&21静调线-接驳点", "L-20&L-21静调线-接驳点"]
+      }
+    ]
+  },
+  "depot_field_preset": {
+    "lunch_break_forbidden": false,
+    "default_routing_mode": "planned_roads",
+    "default_speed_mps": 1.5,
+    "fleet_specs": [
+      {
+        "spec_id": "fork_2t",
+        "label": "叉车 2T",
+        "type_id": "FORK_2T",
+        "count": 1,
+        "capacity_kg": 2000.0,
+        "speed_mps": 3.0,
+        "depot_id": "DEPOT_FORK",
+        "depot_name": "运输车辆待命点-叉车",
+        "enabled": true
+      },
+      {
+        "spec_id": "fork_5t",
+        "label": "叉车 5T",
+        "type_id": "FORK_5T",
+        "count": 1,
+        "capacity_kg": 5000.0,
+        "speed_mps": 3.0,
+        "depot_id": "DEPOT_FORK",
+        "depot_name": "运输车辆待命点-叉车",
+        "enabled": true
+      },
+      {
+        "spec_id": "pallet_elec",
+        "label": "地牛-电动",
+        "type_id": "PALLET_ELEC_2T",
+        "count": 1,
+        "capacity_kg": 2000.0,
+        "speed_mps": 1.33,
+        "depot_id": "DEPOT_PALLET",
+        "depot_name": "运输车辆待命点-地牛",
+        "enabled": true
+      },
+      {
+        "spec_id": "pallet_manual",
+        "label": "地牛-手动",
+        "type_id": "PALLET_MANUAL_2T",
+        "count": 4,
+        "capacity_kg": 2000.0,
+        "speed_mps": 1.0,
+        "depot_id": "DEPOT_PALLET",
+        "depot_name": "运输车辆待命点-地牛",
+        "enabled": true
+      },
+      {
+        "spec_id": "flatcar",
+        "label": "平板车",
+        "type_id": "FLATCAR_500KG",
+        "count": 2,
+        "capacity_kg": 500.0,
+        "speed_mps": 1.0,
+        "depot_id": "DEPOT_FLATCAR",
+        "depot_name": "运输车辆待命点-平板车",
+        "enabled": true
+      },
+      {
+        "spec_id": "agv_1t",
+        "label": "AGV小车",
+        "type_id": "AGV_1T",
+        "count": 1,
+        "capacity_kg": 1000.0,
+        "speed_mps": 1.5,
+        "depot_id": "DEPOT_AGV",
+        "depot_name": "运输车辆待命点-AGV",
+        "enabled": true
+      }
+    ],
+    "general_container_catalog": [
+      {
+        "type_id": "T_PALLET_1T",
+        "layer": "carrier",
+        "ledger_code": "DEMO_LINE-JX-GZ-TY-016",
+        "name": "蓝色塑料托盘",
+        "dimensions_mm": "1200x1200x140",
+        "ledger_count": 205,
+        "net_capacity_kg": 1000.0,
+        "tare_kg": 15.0,
+        "solver_hard_constraint": false,
+        "init_loc_id": "STORE",
+        "compatible_vehicle_types": ["FORK_2T", "FORK_5T", "PALLET_ELEC_2T", "PALLET_MANUAL_2T"]
+      },
+      {
+        "type_id": "C_BOX_L",
+        "layer": "small_container",
+        "ledger_code": "DEMO_LINE-JX-GZ-TY-017",
+        "name": "物料盒（大）",
+        "dimensions_mm": "450x300x180",
+        "ledger_count": 80,
+        "net_capacity_kg": 30.0,
+        "tare_kg": 1.5,
+        "solver_hard_constraint": false,
+        "init_loc_id": "STORE",
+        "compatible_carrier_types": ["T_PALLET_1T", "FLATCAR_500KG"]
+      },
+      {
+        "type_id": "C_BOX_M",
+        "layer": "small_container",
+        "ledger_code": "DEMO_LINE-JX-GZ-TY-018",
+        "name": "物料盒（中）",
+        "dimensions_mm": "350x200x150",
+        "ledger_count": 80,
+        "net_capacity_kg": 20.0,
+        "tare_kg": 1.0,
+        "solver_hard_constraint": false,
+        "init_loc_id": "STORE",
+        "compatible_carrier_types": ["T_PALLET_1T", "FLATCAR_500KG"]
+      },
+      {
+        "type_id": "C_BOX_S",
+        "layer": "small_container",
+        "ledger_code": "DEMO_LINE-JX-GZ-TY-019",
+        "name": "物料盒（小）",
+        "dimensions_mm": "250x150x120",
+        "ledger_count": 120,
+        "net_capacity_kg": 10.0,
+        "tare_kg": 0.6,
+        "solver_hard_constraint": false,
+        "init_loc_id": "STORE",
+        "compatible_carrier_types": ["T_PALLET_1T", "FLATCAR_500KG"]
+      },
+      {
+        "type_id": "C_BOX_XS",
+        "layer": "small_container",
+        "ledger_code": "DEMO_LINE-JX-GZ-TY-020",
+        "name": "物料盒（特小）",
+        "dimensions_mm": "160x100x70",
+        "ledger_count": 150,
+        "net_capacity_kg": 5.0,
+        "tare_kg": 0.3,
+        "solver_hard_constraint": false,
+        "init_loc_id": "STORE",
+        "compatible_carrier_types": ["T_PALLET_1T", "FLATCAR_500KG"]
+      },
+      {
+        "type_id": "T_AGV_RACK",
+        "layer": "carrier",
+        "ledger_code": "DEMO_LINE-JX-GZ-ZY-001",
+        "name": "AGV小车物料运输工装",
+        "dimensions_mm": "960x770x200",
+        "ledger_count": 1,
+        "net_capacity_kg": 1000.0,
+        "tare_kg": 30.0,
+        "solver_hard_constraint": false,
+        "init_loc_id": "STORE",
+        "compatible_vehicle_types": ["AGV_1T"]
+      }
+    ]
+  }
+}

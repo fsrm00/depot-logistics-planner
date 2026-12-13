@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>物流规划 · 物流规划系统</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal-common.js" defer></script>
+  <script src="/portal-nav.js" defer></script>
+  <script src="/domain-page.js" defer></script>
+</head>
+<body class="portal-page domain-page" data-domain="logistics">
+  <main class="portal-shell">
+    <header class="domain-hero">
+      <div>
+        <p class="domain-kicker">运输配送 · LOGISTICS</p>
+        <h1>物流规划</h1>
+        <p>从计划与 BOM 的配送准备出发，生成并求解配送需求，再在地图时间轴上回放；配送实绩仍回到同一份完成回顾的物料部分定位。</p>
+      </div>
+      <div class="domain-cta">
+        <a class="domain-entry domain-entry-hero" href="/daily-plan#transport">
+          <strong>开始：编排当日配送需求</strong>
+          <span>从当日生产工序生成配送需求，统一检查地图与运输参数。</span>
+          <em>立即开始 →</em>
+        </a>
+        <a class="portal-btn" href="/parameters">参数模板 / 现场参数配置</a>
+      </div>
+      <div class="portal-datebar" role="group" aria-label="状态日期">
+        <span class="portal-stamp" id="domainDate">正在读取日期…</span>
+      </div>
+    </header>
+
+    <section class="portal-section" aria-labelledby="statusTitle">
+      <div class="portal-section-head">
+        <h2 id="statusTitle">状态摘要</h2>
+        <p>草稿、已生成需求、已求解与已保存回放分别计数，不混为一种状态。</p>
+      </div>
+      <div id="domainStatus" class="portal-grid-4" data-testid="domain-status">
+        <div class="portal-card"><div class="portal-skeleton"></div></div>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="functionsTitle">
+      <div class="portal-section-head">
+        <h2 id="functionsTitle">业务功能分发</h2>
+        <p>配置取送点和运输参数，再生成配送需求、求解与回放。</p>
+      </div>
+      <div class="domain-entry-grid">
+        <a class="domain-entry" href="/parameters">
+          <strong>参数模板 / 现场参数配置</strong>
+          <span>维护取货点、参考地图、车队、时间窗与求解引擎，保存为可复用版本后带到当日排期。</span>
+          <em>打开参数模板 →</em>
+        </a>
+        <a class="domain-entry" href="/daily-plan#transport">
+          <strong>配送需求和参数</strong>
+          <span>在当日生产安排中选定工序、车厢与时段，再配置地图和运输参数。</span>
+          <em>编排当日配送需求 →</em>
+        </a>
+        <a class="domain-entry" href="/plant-viewer">
+          <strong>求解 / 校验</strong>
+          <span>载入已生成的配送快照，执行厂内求解并核对约束与结果。</span>
+          <em>打开厂内求解 →</em>
+        </a>
+        <a class="domain-entry" href="/plant-viewer?domain=logistics">
+          <strong>地图时间轴回放</strong>
+          <span>在地图上按时间轴回放已求解路径、装卸事件与车辆轨迹。</span>
+          <em>打开地图回放 →</em>
+        </a>
+        <a class="domain-entry" href="/plant-viewer?domain=logistics">
+          <strong>已保存方案</strong>
+          <span>已保存的配送快照与可视化回放包在厂内求解页的案例列表中打开。</span>
+          <em>查看已保存方案 →</em>
+        </a>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="workTitle">
+      <div class="portal-section-head">
+        <h2 id="workTitle">具体工作清单 / 待处理项</h2>
+        <p>本域最多 5 项：配送快照、已保存回放等；草稿单独标识。</p>
+      </div>
+      <div id="domainWork" class="portal-card" data-testid="domain-work">
+        <div class="portal-skeleton"></div>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="casesTitle">
+      <div class="portal-section-head">
+        <h2 id="casesTitle">物流专项案例与验证</h2>
+        <p>案例链接均指向真实可用页面；合成/案例数据与真实业务记录分开标识。</p>
+      </div>
+      <div class="domain-case-grid">
+        <article class="domain-case">
+          <h4>C101 案例求解</h4>
+          <p>经典车辆路径案例的场景编辑、网格编译与方案查看；案例数据不作为现场实绩。</p>
+          <a class="portal-btn" href="/scene-editor">打开 C101 案例 →</a>
+        </article>
+        <article class="domain-case">
+          <h4>Grid 案例查看</h4>
+          <p>网格路径方案查看器；需要已有运行结果时才能展开具体方案内容。</p>
+          <a class="portal-btn" href="/grid-viewer">打开 Grid 查看器 →</a>
+        </article>
+        <article class="domain-case">
+          <h4>配送与求解回归</h4>
+          <p>覆盖配送契约、草稿恢复、快照生成、求解与回放读取。</p>
+          <code>python -X utf8 -m unittest discover -s tests -p "test_delivery_api.py" -v
+python -X utf8 -m unittest discover -s tests -p "test_plant_api.py" -v
+python -X utf8 tools/checks_delivery_workbench.py</code>
+        </article>
+        <article class="domain-case">
+          <h4>配送实绩定位</h4>
+          <p>配送完成仍写入同一份计划回顾记录；从本域进入时定位到物料部分，可切回生产工序。</p>
+          <a class="portal-btn" href="/completion-review?domain=logistics&amp;focus=delivery">定位配送实绩 →</a>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

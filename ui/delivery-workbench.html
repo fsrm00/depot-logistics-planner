@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>计划导入与单日配送工作台 · 物流规划</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/delivery-workbench.css">
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal-nav.js" defer></script>
+</head>
+<body>
+<div class="portal-context">资料核对与历史草稿在本页继续。业务配送需求统一由 <a href="/daily-plan">当日生产安排</a> 生成，再进入求解前检查。</div>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">⇥</span>
+      <div>
+        <strong>计划与BOM导入（单列全周期核对）</strong>
+        <small>单列全周期兼容页（日常推荐「生产组织排期」）</small>
+      </div>
+    </div>
+    <nav class="top-actions" aria-label="所属域与相关页面">
+      <a id="navDomainLink" class="nav-link" href="/foundation">← 基础信息导入</a>
+      <a id="navPlantLink" class="nav-link" href="/plant-viewer">厂内求解与回放 →</a>
+      <span id="globalBadge" class="badge badge-idle" role="status">未载入数据源</span>
+    </nav>
+  </header>
+
+  <section class="flow-bar" aria-label="四步流程与三类产出说明">
+    <ol class="flow-steps">
+      <li><a href="#step1"><b>1</b> 载入数据源 / 恢复草稿</a></li>
+      <li><a href="#step2"><b>2</b> 选单日与勾选映射</a></li>
+      <li><a href="#step3"><b>3</b> 取送点与运输参数</a></li>
+      <li><a href="#step4"><b>4</b> 缺项门禁与生成快照</a></li>
+    </ol>
+    <p class="kinds">
+      <span class="kind kind-draft">保存处理进度 = 草稿（写入统一数据库快照，不生成磁盘副本）</span>
+      <span class="kind kind-result">生成结果 = 求解快照（写入统一数据库，原始资料不变）</span>
+      <span class="kind kind-nav">分工提示 = 本页用于单列 50 天深度核对；双列车同日合并排程请前往 <a href="/daily-plan">生产组织排期 →</a></span>
+    </p>
+  </section>
+
+  <main class="workspace">
+    <div id="statusBanner" class="status-banner" role="status">正在读取本机预设…</div>
+
+    <section class="step-card step-wide" id="step1" aria-labelledby="step1Title">
+      <div class="step-head">
+        <span class="step-num">1</span>
+        <h2 id="step1Title">载入数据源（直连中间处理模块）或恢复草稿</h2>
+        <span class="step-tag">原始 Excel 只读 · 自动生成标准中间输入</span>
+      </div>
+
+      <div class="legacy-note">
+        <p><b>第一步做什么：</b>选择「真实 06 车计划 + BOM」、填自定义新计划+BOM、或直接载入已导出的「标准中间 JSON」；默认在载入时自动通过固定模板中间模块完成 50 天×(4+4) 小时拆解、计划-BOM 双向核对与物料关联。</p>
+        <p class="hint">真实来源优先读取统一数据库（SQLite V2）中已登记的计划/BOM 工作簿；未登记时才回退到本机 Excel 路径。开启自动中间处理后，无需手工维护旧 <code>mapping.json</code>，本工具从不写入任何原始文件。</p>
+      </div>
+
+      <div class="source-row" role="radiogroup" aria-label="数据源模式">
+        <label class="radio"><input type="radio" name="sourceMode" id="sourceModeReal" value="real"><span>真实 06 车计划 + BOM（只读）</span></label>
+        <label class="radio"><input type="radio" name="sourceMode" id="sourceModeCustom" value="custom"><span>自定义新计划 + BOM (.xlsx)</span></label>
+        <label class="radio"><input type="radio" name="sourceMode" id="sourceModeJson" value="preprocessed_json"><span>标准中间 JSON (.json)</span></label>
+        <label class="radio"><input type="radio" name="sourceMode" id="sourceModeDemo" value="builtin_demo" checked><span>内置演示样例</span></label>
+        <button id="loadBtn" type="button" class="primary">载入数据</button>
+      </div>
+      <p id="sourceHint" class="hint">正在探测真实来源路径…</p>
+
+      <div class="step1-preprocess-box">
+        <label class="inline-check"><input id="autoPreprocessOnLoad" type="checkbox" checked> <span>载入时自动运行固定模板中间处理（50天×4+4小时拆解 + 计划-BOM核对 + 物料关联）</span></label>
+        <div class="step1-preprocess-controls">
+          <label>BOM 标段工作表
+            <select id="bomSheetSelect" aria-label="选择BOM标段">
+              <option value="">自动优选（A批次普通）</option>
+            </select>
+          </label>
+          <button id="exportPreprocessTopBtn" type="button" disabled>导出标准中间 JSON</button>
+        </div>
+      </div>
+
+      <div id="jsonSourceBox" class="json-source-box" hidden>
+        <label>选择本地标准中间 JSON 文件<input id="preprocessedFile" type="file" accept=".json,application/json"></label>
+        <label>或填写本机中间 JSON 路径（只读）<input id="preprocessedPath" type="text" spellcheck="false" placeholder="例如：D:/.../preprocessed_06car.json"></label>
+      </div>
+
+      <div id="trainBomProfileBar" class="train-bom-bar" hidden></div>
+      <details id="trainBomIndexDetails" class="source-paths">
+        <summary id="trainBomIndexSummary">1–50 车 ↔ BOM 标段/轮缘润滑自动索引表（1–27 车 01 标 · 28–50 车 02 标 · 1+3x 车为轮缘）</summary>
+        <div id="trainBomIndexGrid" class="train-index-grid"><p class="empty">载入计划或预处理后展示完整 1–50 车对照索引。</p></div>
+      </details>
+
+      <details id="excelPathsDetails" class="source-paths">
+        <summary>真实 / 自定义 Excel 来源路径（只读，选「自定义新计划 + BOM」时自动展开）</summary>
+        <label>计划表 .xlsx<input id="planPath" type="text" spellcheck="false" placeholder="留空则使用探测到的 01车计划.xlsx"></label>
+        <label>BOM .xlsx<input id="bomPath" type="text" spellcheck="false" placeholder="留空则使用探测到的 BOM 清单.xlsx"></label>
+        <label>基准映射 mapping.json（可选，开启自动中间处理时无需填写）<input id="mappingPath" type="text" spellcheck="false" placeholder="留空由内置中间处理模块自动生成"></label>
+      </details>
+
+      <div class="draft-row">
+        <label class="grow">已保存草稿
+          <select id="draftSelect" aria-label="选择草稿">
+            <option value="">（暂无草稿）</option>
+          </select>
+        </label>
+        <button id="restoreDraftBtn" type="button" disabled>恢复草稿</button>
+        <button id="refreshDraftsBtn" type="button">刷新草稿列表</button>
+      </div>
+      <p id="draftHint" class="hint">前置条件：先保存过一次草稿，才可「恢复草稿」。</p>
+      <p id="loadNotes" class="notes"></p>
+    </section>
+
+    <section class="step-card" id="step2" aria-labelledby="step2Title">
+      <div class="step-head">
+        <span class="step-num">2</span>
+        <h2 id="step2Title">选单日与勾选映射</h2>
+        <span class="step-tag">只改内存副本</span>
+      </div>
+      <p class="hint">下一步：先选案例与日块（可点推荐试点日），在「精确同名候选」里勾选后点「应用到当前视图」，需要留痕时再保存草稿。</p>
+
+      <div class="pick-row">
+        <label>案例<select id="caseSelect" aria-label="选择案例" disabled><option value="">载入后可选</option></select></label>
+        <label>日块<select id="daySelect" aria-label="选择单日" disabled><option value="">载入后可选</option></select></label>
+      </div>
+      <div id="pilotChips" class="chip-row" aria-label="推荐试点日"></div>
+      <details id="fullCalendarDetails" class="calendar-drawer">
+        <summary id="fullCalendarSummary">展开全部日块总计划（载入后显示全部 50 天日块）</summary>
+        <div id="fullCalendarGrid" class="calendar-grid"><p class="empty">尚未载入数据源。</p></div>
+      </details>
+
+      <div class="preprocess-bar">
+        <button id="preprocessBtn" type="button" class="primary" disabled>按所选标段重新预处理</button>
+        <button id="openReconcileAlertBtn" type="button" class="btn-alert" disabled>⚠ 双向差异报警与处置 (<span id="alertCountBadge">0</span>)</button>
+        <button id="exportPreprocessBtn" type="button" disabled>导出预处理 JSON</button>
+        <span id="preprocessHint" class="inline-hint">已在第 1 步自动处理；若切换 BOM 标段或需处理双向差异报警，可点此重新执行或弹窗确认。</span>
+      </div>
+      <p id="preprocessSummary" class="summary" hidden></p>
+
+      <div class="tab-row" role="tablist" aria-label="映射分区">
+        <button id="tabExact" class="tab active" role="tab" type="button" aria-selected="true" disabled>精确同名候选</button>
+        <button id="tabMapped" class="tab" role="tab" type="button" aria-selected="false" disabled>已映射工序</button>
+        <button id="tabFuzzy" class="tab" role="tab" type="button" aria-selected="false" disabled>模糊候选（仅参考）</button>
+        <button id="tabDay" class="tab" role="tab" type="button" aria-selected="false" disabled>当天工序与缺项</button>
+        <button id="tabReconcile" class="tab" role="tab" type="button" aria-selected="false" disabled>计划-BOM 双向核对</button>
+        <button id="tabHourly" class="tab" role="tab" type="button" aria-selected="false" disabled>小时级物料关联</button>
+        <button id="tabRemarks" class="tab" role="tab" type="button" aria-selected="false" disabled>BOM 备注高亮</button>
+      </div>
+
+      <div id="exactPanel" class="tab-panel" role="tabpanel">
+        <p class="hint">勾选即表示人工确认该工序与 BOM 节点的对应关系；不勾选不会自动映射。</p>
+        <div id="exactList" class="list-box"><p class="empty">尚未载入数据源。</p></div>
+      </div>
+      <div id="mappedPanel" class="tab-panel" role="tabpanel" hidden>
+        <div id="mappedList" class="list-box"><p class="empty">尚未载入数据源。</p></div>
+      </div>
+      <div id="fuzzyPanel" class="tab-panel" role="tabpanel" hidden>
+        <p class="hint">模糊候选仅作复核线索，界面不提供勾选，也不会写入映射。</p>
+        <div id="fuzzyList" class="list-box"><p class="empty">尚未载入数据源。</p></div>
+      </div>
+      <div id="dayPanel" class="tab-panel" role="tabpanel" hidden>
+        <div id="dayList" class="list-box"><p class="empty">载入并选择单日后显示当天工序。</p></div>
+      </div>
+      <div id="reconcilePanel" class="tab-panel" role="tabpanel" hidden>
+        <p class="hint">按固定模板对照「计划表工序 ↔ BOM 节点」，同时列出计划独有与 BOM 独有/未排程差异，核对清晰后再向计划挂载物料。</p>
+        <div id="reconcileList" class="list-box"><p class="empty">请先点击「一键模板预处理并应用」查看计划-BOM 双向核对报告。</p></div>
+      </div>
+      <div id="hourlyPanel" class="tab-panel" role="tabpanel" hidden>
+        <p class="hint">按 4+4（上午 H1–H4 ｜ 午休 1.5h ｜ 下午 H5–H8）展示当天已关联工序的小时时段、对应车厢分支与 BOM 物料明细。</p>
+        <div id="hourlyList" class="list-box"><p class="empty">请先点击「一键模板预处理并应用」查看当天小时级物料关联。</p></div>
+      </div>
+      <div id="remarksPanel" class="tab-panel" role="tabpanel" hidden>
+        <p class="hint">完整保留全部 BOM 明细行（含备注「删除」「厂家自带」「数量为0」等），不做静默剔除，在此高亮呈现供人工核查。</p>
+        <div id="remarksList" class="list-box"><p class="empty">请先点击「一键模板预处理并应用」，查看当前单日及全表 BOM 备注高亮。</p></div>
+      </div>
+
+      <div class="action-row step-actions">
+        <button id="applyMappingBtn" type="button" class="primary" disabled>应用到当前视图</button>
+        <span id="applyHint" class="inline-hint">前置条件：先载入数据源并选择案例。</span>
+      </div>
+      <p id="mappingSummary" class="summary"></p>
+
+      <div class="draft-save">
+        <label>草稿名称<input id="draftName" type="text" maxlength="80" placeholder="例如：第11天蓄电池试点"></label>
+        <button id="saveDraftBtn" type="button" disabled>保存处理进度（草稿）</button>
+      </div>
+      <p id="saveHint" class="hint">保存对象：处理进度草稿（写入统一数据库快照，可在“恢复草稿”中重新载入）；不保存求解结果，也不改动原始文件。</p>
+    </section>
+
+    <section class="step-card" id="step3" aria-labelledby="step3Title">
+      <div class="step-head">
+        <span class="step-num">3</span>
+        <h2 id="step3Title">单日取送点与运输参数</h2>
+        <span class="step-tag">合成测试参数显式标注</span>
+      </div>
+      <p class="hint">下一步：先一键填入「示范车间8车 + 5区接驳点 + 严格路径」或「合成测试参数」，确认后点「应用参数」解锁第 4 步。</p>
+      <div class="action-row step-actions">
+        <button id="fillTierParamsBtn" type="button" disabled>按模板分级填运输参数</button>
+        <button id="fillSyntheticBtn" type="button">填入合成测试参数（synthetic）</button>
+        <button id="applyParamsBtn" type="button" class="primary" disabled>应用参数</button>
+      </div>
+      <p id="paramHint" class="inline-hint">前置条件：先载入数据源并选择案例与单日。</p>
+      <p id="syntheticNote" class="synthetic-note" hidden>当前参数来源：<b>合成测试参数（scenario_kind=synthetic）</b>，不代表现场实测位置、载荷或时间窗。</p>
+
+      <div class="ref-row">
+        <label>参考地图项目（只读，不改写布局）
+          <select id="mapProjectSelect" aria-label="参考地图项目">
+            <option value="">不参考（手工填写）</option>
+          </select>
+        </label>
+        <button id="refreshMapsBtn" type="button">刷新地图列表</button>
+        <label class="inline-check"><input id="showArchiveMaps" type="checkbox"> <span id="showArchiveMapsLabel">显示历史验收/测试图</span></label>
+      </div>
+      <div class="ref-row">
+        <label>工位/接入点名称<select id="mapNameSelect" aria-label="参考名称" disabled><option value="">先选项目</option></select></label>
+        <button id="useRefBtn" type="button" disabled>用作取货点</button>
+        <button id="useRefDeliveryBtn" type="button" disabled>用作送货点</button>
+        <button id="useRefDepotBtn" type="button" disabled>用作车辆待命点</button>
+      </div>
+      <div class="ref-row">
+        <label>地图路由模式
+          <select id="mapRoutingMode" aria-label="地图路由模式">
+            <option value="planned_roads" selected>按规划道路（默认 · 地面仅用于点位接驳）</option>
+            <option value="strict_ground_aisle">地面与通道最短路（ground/aisle 通行）</option>
+            <option value="avoid_walls_only">避墙估算预览（只避墙/障碍，非已确认地面）</option>
+          </select>
+        </label>
+        <label>默认速度 (m/s)<input id="mapSpeedMps" type="number" min="0.1" step="0.1" value="1.5" aria-label="估算速度"></label>
+        <button id="calcMapRouteBtn" type="button" disabled>按地图算真实距离</button>
+      </div>
+      <p id="mapRouteNote" class="hint">前置条件：先选「参考地图项目」并填入取货点与送货点名称，才可按地图网格算距。</p>
+      <p id="mapRefHint" class="hint">默认选中最新示范车间最终地图（只读）与严格已铺地面通道；本页不写回任何布局。</p>
+
+      <div id="depotFleetBox" class="candidate-dest-box">
+        <div class="cand-dest-head">
+          <span>车间现场多车型车队（5类共8车 · 多待命点）与 1:1 小时事件开关</span>
+          <button id="fillDepotPresetBtn" type="button">一键填示范车间8车 + 5区接驳点 + 严格路径</button>
+        </div>
+        <div class="hourly-window-toggle">
+          <label class="inline-check"><input id="useHourlyEventsCheck" type="checkbox"> <span>按当天「小时级物料关联事件」1:1 生成任务并逐单应用 A/B/C 分级载荷（厂家自带件自动不出库）</span></label>
+          <label class="inline-check"><input id="lunchForbiddenCheck" type="checkbox"> <span>午休 12:00–13:30 停运禁行车辆（不勾选=车辆全天待命，仅任务按 4+4 含午休定窗）</span></label>
+        </div>
+        <div id="fleetGrid" class="fleet-grid"></div>
+      </div>
+
+      <div id="candidateDestBox" class="candidate-dest-box" hidden>
+        <div class="cand-dest-head">
+          <span>按工序/作业区分派送货点（5 个作业区严格每区 1 个接驳点）</span>
+          <button id="autoMatchDestBtn" type="button" disabled>按作业区自动匹配 5 区接驳点</button>
+        </div>
+        <div id="candidateDestList" class="cand-dest-list"></div>
+      </div>
+
+      <div class="grid-form">
+        <label>取货点 ID<input id="pickupId" type="text" maxlength="60" placeholder="例如：STORE"></label>
+        <label>取货点名称<input id="pickupName" type="text" maxlength="60" placeholder="例如：物料库-发料接入点"></label>
+        <label>默认送货点 ID<input id="deliveryId" type="text" maxlength="60" placeholder="例如：STATION"></label>
+        <label>默认送货点名称<input id="deliveryName" type="text" maxlength="60" placeholder="例如：车体检修区-TC端接驳点"></label>
+        <label>车辆待命点名称（可空）<input id="depotName" type="text" maxlength="60" placeholder="留空则从取货点发车"></label>
+        <label>载荷 cargo_mass_kg<input id="cargoMass" type="number" min="0" step="0.1" placeholder="kg"></label>
+        <label>装货时长 load_s<input id="loadS" type="number" min="0" step="1" placeholder="秒"></label>
+        <label>卸货时长 unload_s<input id="unloadS" type="number" min="0" step="1" placeholder="秒"></label>
+        <label>释放时刻 release_s<input id="releaseS" type="number" min="0" step="1" placeholder="秒"></label>
+        <label>截止时刻 due_s<input id="dueS" type="number" min="0" step="1" placeholder="秒"></label>
+        <label>单程距离 distance_m<input id="distanceM" type="number" min="0" step="1" placeholder="米"></label>
+        <label>单程时间 travel_s<input id="travelS" type="number" min="0" step="1" placeholder="秒"></label>
+        <label>车辆编号<input id="vehicleId" type="text" maxlength="40" placeholder="例如：V1"></label>
+        <label>车型<input id="vehicleType" type="text" maxlength="40" placeholder="例如：FORK_2T"></label>
+        <label>车辆额定载荷 capacity_kg<input id="vehicleCapacity" type="number" min="0" step="1" placeholder="kg"></label>
+        <label>工装编号（可空）<input id="toolId" type="text" maxlength="40" placeholder="不需要工装请留空"></label>
+        <label>工装类型<input id="toolType" type="text" maxlength="40" placeholder="例如：T_CARRIER"></label>
+        <label>工装净载重 net_capacity_kg<input id="toolNet" type="number" min="0" step="1" placeholder="kg"></label>
+        <label>工装自重 tare_kg<input id="toolTare" type="number" min="0" step="1" placeholder="kg"></label>
+      </div>
+
+      <div class="hourly-window-toggle">
+        <label class="inline-check"><input id="useHourlyWindows" type="checkbox"> <span>按甘特图 4+4 小时段为各工序独立赋配送时间窗（上午 0–14400s / 午休 5400s / 下午 19800–34200s）</span></label>
+      </div>
+    </section>
+
+    <section class="step-card" id="step4" aria-labelledby="step4Title">
+      <div class="step-head">
+        <span class="step-num">4</span>
+        <h2 id="step4Title">缺项门禁与生成求解快照</h2>
+        <span class="step-tag">缺参不猜默认值</span>
+      </div>
+      <p class="hint">下一步：缺项清零后生成快照，再打开厂内求解与回放。快照写入统一数据库，重启后仍可打开。</p>
+
+      <div id="gapsBox" class="gaps-box"><p class="empty">载入并选择单日后，这里列出具体缺项。</p></div>
+
+      <div class="action-row step-actions">
+        <button id="buildBtn" type="button" class="primary" disabled>生成求解快照</button>
+        <button id="exportSnapshotBtn" type="button" disabled>导出快照 JSON</button>
+        <button id="openPlantBtn" type="button" disabled>打开厂内求解与回放</button>
+      </div>
+      <p id="buildHint" class="inline-hint">前置条件：先载入数据源、选择单日并应用齐备的运输参数。</p>
+      <p id="snapshotSummary" class="summary"></p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>原始 Excel、基准 mapping.json 与地图库版本均不会被本页修改。</span>
+    <span>保存对象：草稿（统一数据库快照） · 求解快照（生成结果）</span>
+  </footer>
+
+  <dialog id="reconcileAlertDialog" class="alert-dialog" aria-labelledby="alertDialogTitle">
+    <div class="alert-dialog-head">
+      <div>
+        <h3 id="alertDialogTitle">⚠ 计划 ↔ BOM 双向核对差异报警与处置</h3>
+        <p class="hint">发现以下「BOM 有物料包但计划未排/空排程」或「计划有排程但未绑 BOM」的差异项，请逐项确认处置办法。</p>
+      </div>
+      <button id="closeAlertTopBtn" type="button" aria-label="关闭弹窗">✕</button>
+    </div>
+    <div id="reconcileAlertBody" class="alert-dialog-body"></div>
+    <div class="alert-dialog-foot">
+      <button id="confirmAllPlanUnmappedBtn" type="button">将其余计划未映射工序全确认为「非发料/委外」</button>
+      <div class="alert-foot-right">
+        <button id="closeAlertBtn" type="button">暂按当前结果继续</button>
+        <button id="applyAlertResolutionsBtn" type="button" class="primary">应用处置方案并重算小时物料</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/delivery-workbench.js"></script>
+</body>
+</html>

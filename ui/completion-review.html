@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>完成回顾与待办池 · 物流规划</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/completion-review.css">
+  <link rel="stylesheet" href="/vehicle-progress.css">
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal-nav.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">✓</span>
+      <div>
+        <strong>完成回顾与待办池</strong>
+        <small>确认后的计划在此逐车厢登记工序、逐物料登记配送；未安排任务持续留池</small>
+      </div>
+    </div>
+    <nav class="top-actions" aria-label="所属域与相关页面">
+      <a id="navReviewDomain" class="nav-link" href="/production">← 生产安排</a>
+      <a class="nav-link" href="/completion-calendar">完成日历</a>
+      <span class="nav-current" aria-current="page">完成回顾</span>
+    </nav>
+  </header>
+
+  <div class="tab-bar">
+    <div class="tabs" role="tablist" aria-label="回顾与待办">
+      <button type="button" class="tab active" id="tabReview" role="tab" aria-selected="true" aria-controls="reviewTab" data-tab="review">完成回顾</button>
+      <button type="button" class="tab" id="tabBacklog" role="tab" aria-selected="false" aria-controls="backlogTab" data-tab="backlog">待办任务池 <span id="backlogCount" class="tab-count" hidden></span></button>
+      <button type="button" class="tab" id="tabProgress" role="tab" aria-selected="false" aria-controls="progressTab" data-tab="progress">车辆整体进度</button>
+    </div>
+    <div class="tab-side">
+      <span id="tokenState" class="hint">正在建立本机会话…</span>
+      <a class="nav-link" href="/daily-plan">← 返回今日安排</a>
+    </div>
+  </div>
+
+  <main class="review-workspace">
+    <div id="pageStatus" class="status-banner" role="status" aria-live="polite">正在读取计划列表…</div>
+
+    <section id="reviewTab" class="tab-panel" role="tabpanel" aria-labelledby="tabReview">
+      <div class="review-layout">
+        <aside class="plan-list-card" aria-label="计划列表">
+          <div class="card-head">
+            <div>
+              <h2>已确认计划</h2>
+              <p class="hint">按计划日期倒序；没有计划时请先到「今日安排」确认。</p>
+            </div>
+            <button id="reloadPlans" type="button" class="btn-ghost">刷新</button>
+          </div>
+          <div id="planList" class="plan-list"><p class="hint">正在读取计划…</p></div>
+        </aside>
+
+        <section id="reviewDetail" class="review-detail" aria-live="polite">
+          <div class="empty-state">
+            <h2>请选择一条计划开始回顾</h2>
+            <p class="hint">左侧列出已确认的生产组织计划；若为空，说明还没有确认过的今日安排。保存草稿与确认不同：只有确认后的计划才进入回顾。</p>
+            <a class="btn-link primary-link" href="/daily-plan">前往今日安排并确认 →</a>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="backlogTab" class="tab-panel" role="tabpanel" aria-labelledby="tabBacklog" hidden>
+      <section class="stage-card">
+        <div class="card-head">
+          <div>
+            <h2>待办检修任务池</h2>
+            <p class="hint">未安排、未完成的任务持续留池；已完成与待核对任务不可选。选中后跳转到今日安排，由人决定放入哪一列。</p>
+          </div>
+          <button id="reloadBacklog" type="button" class="btn-ghost">刷新</button>
+        </div>
+        <div class="backlog-filters">
+          <label>列车
+            <select id="backlogTrain"><option value="">全部列车</option></select>
+          </label>
+          <label>状态
+            <select id="backlogStatus">
+              <option value="">全部状态</option>
+              <option value="unplanned">未安排</option>
+              <option value="scheduled">已排入计划</option>
+              <option value="partial">部分完成</option>
+              <option value="blocked">受阻</option>
+              <option value="completed">已完成（不可选）</option>
+              <option value="needs_review">待核对（不可选）</option>
+            </select>
+          </label>
+          <label>车号（1–6）
+            <input id="backlogCar" type="number" min="1" max="6" step="1" inputmode="numeric" placeholder="不限">
+          </label>
+          <label class="grow">名称 / 工序搜索
+            <input id="backlogSearch" type="search" placeholder="名称、批次或来源">
+          </label>
+        </div>
+        <p id="backlogSummary" class="hint">正在读取待办任务池…</p>
+      </section>
+
+      <div id="backlogList" class="backlog-list"></div>
+
+      <div id="backlogActionBar" class="backlog-action-bar" hidden>
+        <span id="backlogSelectedNote" class="hint"></span>
+        <div class="row">
+          <button id="clearBacklogSelection" type="button" class="btn-ghost">取消选择</button>
+          <button id="scheduleBacklogBtn" type="button" class="primary" disabled>安排到今日排期 →</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="progressTab" class="tab-panel" role="tabpanel" aria-labelledby="tabProgress" hidden>
+      <section class="stage-card vehicle-progress">
+        <div class="card-head">
+          <div><h2>车辆整体进度</h2><p class="hint">每车一行，条长对应自然日跨度；点日期查看当日回顾。</p></div>
+          <button type="button" id="progressRefresh">刷新进度</button>
+        </div>
+        <div class="vp-toolbar">
+          <fieldset id="progressVehicles"><legend>同时展示车辆</legend><span class="hint">正在读取车辆…</span></fieldset>
+          <label>时间轴密度<select id="progressScale"><option value="fit">适配全周期</option><option value="day">逐日展开</option></select></label>
+        </div>
+        <p id="progressStatus" class="hint" role="status" aria-live="polite">尚未读取进度。</p>
+        <div class="vp-legend"><span class="vp-key done">有完成记录</span><span class="vp-key working">进行中 / 未开始</span><span class="vp-key blocked">有受阻记录</span><span class="vp-key blank">无确认生产记录</span></div>
+        <div id="progressChart" class="vp-chart" role="region" aria-label="车辆整体进度甘特图，可横向滚动" tabindex="0"></div>
+        <section id="progressDayDetail" class="vp-day-detail" aria-live="polite"><p class="hint">选择某辆车的日期，查看该批次当日确认回顾。</p></section>
+        <details class="vp-basis"><summary>日期与完成比例口径</summary><p id="progressBasis" class="hint"></p></details>
+      </section>
+    </section>
+
+    <section class="stage-card data-card">
+      <details id="dataMaintenance">
+        <summary>数据维护：SQLite 数据库 / 缓存 / 备份与恢复 / 旧数据迁移</summary>
+        <div class="data-grid">
+          <div class="data-block">
+            <h3>数据位置与版本</h3>
+            <div id="dataStatus" class="kv-list"><p class="hint">展开后读取数据状态…</p></div>
+            <div class="row">
+              <button id="refreshDataStatus" type="button" class="btn-ghost">刷新状态</button>
+              <button id="backupNow" type="button">立即备份</button>
+              <button id="clearCache" type="button">清理内存/磁盘缓存</button>
+            </div>
+            <p class="hint">清理缓存只释放可重建的缓存，不删除业务数据。</p>
+          </div>
+
+          <div class="data-block">
+            <h3>备份与恢复</h3>
+            <div id="backupList" class="backup-list"><p class="hint">展开后列出现有备份…</p></div>
+            <p class="hint">恢复前会在页面内列出目标备份并要求确认；恢复成功后需重启服务并刷新页面。</p>
+          </div>
+
+          <div class="data-block">
+            <h3>旧数据迁移</h3>
+            <p class="hint">只读导入旧草稿、回放与地图索引，不修改原始文件；已导入内容会自动跳过。</p>
+            <div class="row"><button id="migrateLegacy" type="button">导入旧草稿/回放/地图索引</button></div>
+            <div id="migrationResult" class="hint"></div>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="review-footer">
+    <span id="footerNote">保存草稿不会改变实际完成情况；确认回顾后才写入正式记录。</span>
+    <span class="hint">生产工序按车厢逐个登记；配送数量为本次配送任务的累计数量，不是追加量。</span>
+  </footer>
+
+  <dialog id="pageConfirmDialog" class="page-confirm-dialog" aria-labelledby="pageConfirmTitle">
+    <div class="dialog-head">
+      <h3 id="pageConfirmTitle">请确认</h3>
+      <button id="pageConfirmClose" type="button" class="btn-ghost" aria-label="关闭">✕</button>
+    </div>
+    <p id="pageConfirmLead" class="hint"></p>
+    <div id="pageConfirmFacts" class="confirm-facts"></div>
+    <label id="pageConfirmReasonBox" class="confirm-reason" hidden>
+      <span id="pageConfirmReasonLabel">原因（必填）</span>
+      <input id="pageConfirmReason" type="text" maxlength="500" placeholder="请填写原因，便于追溯">
+    </label>
+    <div class="dialog-actions">
+      <button id="pageConfirmCancel" type="button">取消</button>
+      <button id="pageConfirmOk" type="button" class="primary">确认</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/completion-review.js"></script>
+  <script src="/production-extras.js"></script>
+  <script src="/vehicle-progress.js"></script>
+</body>
+</html>

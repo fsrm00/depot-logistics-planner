@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>生产安排 · 物流规划系统</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal-common.js" defer></script>
+  <script src="/portal-nav.js" defer></script>
+  <script src="/domain-page.js" defer></script>
+</head>
+<body class="portal-page domain-page" data-domain="production">
+  <main class="portal-shell">
+    <header class="domain-hero">
+      <div>
+        <p class="domain-kicker">生产作业 · PRODUCTION</p>
+        <h1>生产安排</h1>
+        <p>全厂当日多车共同安排，从待办池选择任务，确认后进入完成回顾；生产完成实绩与物流配送实绩共用同一份回顾记录，本域定位工序部分。</p>
+      </div>
+      <div class="domain-cta">
+        <a class="domain-entry domain-entry-hero" href="/daily-plan">
+          <strong>开始：打开今日多车排期</strong>
+          <span>编排当日多车工序并确认生产安排。</span>
+          <em>立即开始 →</em>
+        </a>
+      </div>
+      <div class="portal-datebar" role="group" aria-label="状态日期">
+        <span class="portal-stamp" id="domainDate">正在读取日期…</span>
+      </div>
+    </header>
+
+    <section class="portal-section" aria-labelledby="statusTitle">
+      <div class="portal-section-head">
+        <h2 id="statusTitle">状态摘要</h2>
+        <p>已确认安排与未确认草稿分别统计。</p>
+      </div>
+      <div id="domainStatus" class="portal-grid-4" data-testid="domain-status">
+        <div class="portal-card"><div class="portal-skeleton"></div></div>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="functionsTitle">
+      <div class="portal-section-head">
+        <h2 id="functionsTitle">业务功能分发</h2>
+        <p>先排期并确认，再登记完成回顾，最后用日历与整体进度核对。</p>
+      </div>
+      <div class="domain-entry-grid">
+        <a class="domain-entry" href="/daily-plan">
+          <strong>当日多车排期</strong>
+          <span>同时编排多列车当日工序、挑选待办任务、生成班组交底并确认计划。</span>
+          <em>打开今日排期 →</em>
+        </a>
+        <a class="domain-entry" href="/completion-review?tab=backlog">
+          <strong>待办任务池</strong>
+          <span>未安排、未完成的任务持续留池，可带回今日排期；已完成与待核对任务不可选。</span>
+          <em>打开待办池 →</em>
+        </a>
+        <a class="domain-entry" href="/completion-review?domain=production&amp;focus=production">
+          <strong>生产完成回顾</strong>
+          <span>进入同一回顾记录的工序部分，逐车厢登记完成状态；可切换到配送部分查看。</span>
+          <em>定位生产工序 →</em>
+        </a>
+        <a class="domain-entry" href="/completion-calendar">
+          <strong>完成日历</strong>
+          <span>逐日查看已确认实际完成记录，区分确认实绩与更正草稿。</span>
+          <em>打开完成日历 →</em>
+        </a>
+        <a class="domain-entry" href="/completion-review?tab=progress">
+          <strong>车辆整体进度</strong>
+          <span>每车一行，条长对应自然日跨度；点日期追溯当日已确认回顾。</span>
+          <em>查看车辆进度 →</em>
+        </a>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="workTitle">
+      <div class="portal-section-head">
+        <h2 id="workTitle">具体工作清单 / 待处理项</h2>
+        <p>本域最多 5 项：确认计划、日计划草稿等；按保存时间倒序。</p>
+      </div>
+      <div id="domainWork" class="portal-card" data-testid="domain-work">
+        <div class="portal-skeleton"></div>
+      </div>
+    </section>
+
+    <section class="portal-section" aria-labelledby="testsTitle">
+      <div class="portal-section-head">
+        <h2 id="testsTitle">生产专项验证与案例</h2>
+        <p>确认语义、待办池、完成回顾与车辆进度均有既有检查；结果写入 checks/。</p>
+      </div>
+      <div class="domain-case-grid">
+        <article class="domain-case">
+          <h4>生产数据与排期回归</h4>
+          <p>覆盖确认计划、回顾确认、完成日历与车辆整体进度口径。</p>
+          <code>python -X utf8 -m unittest discover -s tests -p "test_production_data.py" -v
+python -X utf8 -m unittest discover -s tests -p "test_daily_planning.py" -v
+python -X utf8 tools/checks_daily_plan.py</code>
+        </article>
+        <article class="domain-case">
+          <h4>双列工况演示</h4>
+          <p>已保存的双列工况记录可用于复核多车同日排期与瓶颈场景；属于演示数据，不能冒充现场实绩。</p>
+          <a class="portal-btn" href="/completion-review?tab=progress">查看车辆整体进度 →</a>
+        </article>
+        <article class="domain-case">
+          <h4>同一回顾记录的配送定位</h4>
+          <p>配送实绩不另存一份记录；从物流域进入同一计划时定位到配送部分，本域入口默认定位工序部分。</p>
+          <a class="portal-btn" href="/completion-review?domain=logistics&amp;focus=delivery">查看配送实绩定位 →</a>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

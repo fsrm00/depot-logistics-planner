@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>架修车间生产与物流统一工作台</title>
+  <link rel="stylesheet" href="/workbench/shell.css">
+  <link rel="stylesheet" href="/workbench/views/daily-ops.css">
+  <link rel="stylesheet" href="/workbench/views/dispatch-print.css">
+  <link rel="stylesheet" href="/workbench/views/foundation-config.css">
+</head>
+<body>
+  <header class="wb-topbar" role="banner">
+    <div class="wb-topbar-left">
+      <button id="wbMenuToggle" class="wb-menu-toggle" type="button" aria-label="展开或收起功能导航" aria-expanded="false">☰</button>
+      <div class="wb-brand">
+        <span class="wb-brand-mark" aria-hidden="true">物</span>
+        <span class="wb-brand-title">架修生产与物流工作台</span>
+      </div>
+      <button id="wbEnvBadge" class="wb-env-badge is-demo" type="button" title="点击管理当前运行环境标识">演示环境</button>
+      <span id="wbDatasetLabel" class="wb-dataset-pill">正在连接本机数据…</span>
+    </div>
+    <div class="wb-topbar-right">
+      <span id="wbDirtyBadge" class="wb-dirty-badge" hidden>未保存改动</span>
+      <span id="wbDateBadge" class="wb-date-pill"></span>
+      <button id="wbRefreshEnvBtn" class="wb-top-btn" type="button" title="重新同步当前环境与业务摘要">刷新状态</button>
+    </div>
+  </header>
+
+  <div id="wbDrawerBackdrop" class="wb-drawer-backdrop" aria-hidden="true"></div>
+
+  <div class="wb-layout">
+    <aside class="wb-sidebar" aria-label="主业务导航">
+      <nav class="wb-nav-group">
+        <div class="wb-nav-section-label">日常指挥与作业</div>
+        <button class="wb-nav-item is-active" type="button" data-wb-nav="overview" aria-current="page">
+          <span class="wb-nav-icon">总</span>
+          <span>总览与进度</span>
+        </button>
+        <button class="wb-nav-item" type="button" data-wb-nav="daily-ops">
+          <span class="wb-nav-icon">排</span>
+          <span>日常排产中心</span>
+        </button>
+        <button class="wb-nav-item" type="button" data-wb-nav="review-calendar">
+          <span class="wb-nav-icon">顾</span>
+          <span>实绩回顾与月历</span>
+        </button>
+        <button class="wb-nav-item" type="button" data-wb-nav="transport-dispatch">
+          <span class="wb-nav-icon">运</span>
+          <span>运输求解与配送单</span>
+        </button>
+
+        <div class="wb-nav-section-label">基础台账与系统</div>
+        <button class="wb-nav-item" type="button" data-wb-nav="foundation-config">
+          <span class="wb-nav-icon">资</span>
+          <span>资料库与参数图纸</span>
+        </button>
+        <button class="wb-nav-item" type="button" data-wb-nav="system-admin">
+          <span class="wb-nav-icon">维</span>
+          <span>系统与数据维护</span>
+        </button>
+      </nav>
+      <div class="wb-sidebar-footer">
+        <div>本机离线运行 · 原始表只读</div>
+      </div>
+    </aside>
+
+    <main id="wbMain" class="wb-main" role="main">
+      <div class="wb-view-header">
+        <div>
+          <h1 id="wbViewTitle">总览与进度</h1>
+          <p id="wbViewSubtitle">车辆修程甘特进度、待办提醒与最近 7 类工作一键续做</p>
+        </div>
+      </div>
+
+      <section id="view-overview" class="wb-view" aria-labelledby="wbViewTitle">
+        <div class="wb-card"><div class="wb-empty">总览与进度视图正在初始化…</div></div>
+      </section>
+
+      <section id="view-daily-ops" class="wb-view" hidden>
+        <div class="wb-card"><div class="wb-empty">日常排产中心视图正在初始化…</div></div>
+      </section>
+
+      <section id="view-review-calendar" class="wb-view" hidden>
+        <div class="wb-card"><div class="wb-empty">实绩回顾与完成月历视图正在初始化…</div></div>
+      </section>
+
+      <section id="view-transport-dispatch" class="wb-view" hidden>
+        <div class="wb-card"><div class="wb-empty">运输求解与配送单视图正在初始化…</div></div>
+      </section>
+
+      <section id="view-foundation-config" class="wb-view" hidden>
+        <div class="wb-card"><div class="wb-empty">资料库、参数模板与场地图纸视图正在初始化…</div></div>
+      </section>
+
+      <section id="view-system-admin" class="wb-view" hidden>
+        <div class="wb-card"><div class="wb-empty">系统与数据维护视图正在初始化…</div></div>
+      </section>
+    </main>
+  </div>
+
+  <nav class="wb-bottom-nav" aria-label="移动端快捷导航">
+    <button class="wb-bottom-btn is-active" type="button" data-wb-nav="overview">总览</button>
+    <button class="wb-bottom-btn" type="button" data-wb-nav="daily-ops">排产</button>
+    <button class="wb-bottom-btn" type="button" data-wb-nav="review-calendar">回顾</button>
+    <button class="wb-bottom-btn" type="button" data-wb-nav="transport-dispatch">运输</button>
+    <button class="wb-bottom-btn" type="button" data-wb-nav="foundation-config">资料</button>
+    <button class="wb-bottom-btn" type="button" data-wb-nav="system-admin">维护</button>
+  </nav>
+
+  <dialog id="wbConfirmDialog" class="wb-dialog" aria-labelledby="wbConfirmTitle">
+    <h3 id="wbConfirmTitle">操作确认</h3>
+    <p id="wbConfirmMessage">确认继续此操作？</p>
+    <div class="wb-dialog-actions">
+      <button id="wbConfirmCancel" class="wb-btn" type="button">返回保留</button>
+      <button id="wbConfirmOk" class="wb-btn wb-btn-primary" type="button">确认继续</button>
+    </div>
+  </dialog>
+
+  <div id="wbToastHost" class="wb-toast-host" aria-live="polite"></div>
+
+  <script src="/workbench/api-client.js" defer></script>
+  <script src="/workbench/shell.js" defer></script>
+  <script src="/workbench/views/overview.js" defer></script>
+  <script src="/workbench/views/daily-ops.js" defer></script>
+  <script src="/workbench/views/review-calendar.js" defer></script>
+  <script src="/workbench/views/transport-dispatch.js" defer></script>
+  <script src="/workbench/views/foundation-config.js" defer></script>
+  <script src="/workbench/views/system-admin.js" defer></script>
+</body>
+</html>

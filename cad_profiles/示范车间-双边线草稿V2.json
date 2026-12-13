@@ -1,0 +1,116 @@
+{
+  "name": "示范车间-已核对双边线草稿V2",
+  "binding": {
+    "source_sha256": "64c6893574ba5caeb1f0a7c8e21564ed436266b7743a25ef7f7a5873e4dc24bb",
+    "extent_m": [
+      400,
+      205
+    ],
+    "origin_wcs": [
+      350000,
+      -360000
+    ],
+    "meters_per_unit": 0.001,
+    "required_groups": [
+      "architecture",
+      "passage"
+    ]
+  },
+  "rules": {
+    "version": "0.1",
+    "base": "empty",
+    "note": "V2修正：用户明确边线之间才是通道。采用相邻双边线配对，作业区内部不填通道。空白保持场外。",
+    "rules": [
+      {
+        "id": "左侧外部双边线之间通道",
+        "match": {
+          "group": "passage"
+        },
+        "terrain_id": "T_AISLE",
+        "mode": "between_edges",
+        "min_width_m": 7.5,
+        "max_width_m": 10.5,
+        "gap_m": 0.1,
+        "coverage": "full",
+        "clip_polygon_m": [
+          [
+            17,
+            13
+          ],
+          [
+            40,
+            13
+          ],
+          [
+            40,
+            175
+          ],
+          [
+            17,
+            175
+          ]
+        ],
+        "basis": "左侧道路两条边线约10米间距；局部范围限制，避免跨作业区配对"
+      },
+      {
+        "id": "内部双边线之间通道",
+        "match": {
+          "group": "passage"
+        },
+        "terrain_id": "T_AISLE",
+        "mode": "between_edges",
+        "min_width_m": 2.5,
+        "max_width_m": 5.5,
+        "gap_m": 0.1,
+        "coverage": "full",
+        "basis": "用户纠正：通道在相邻边线之间；内部主干4米，横向通道约2.5至5.1米，宽度用于配对筛选，不用作线缓冲",
+        "junction_radius_m": 2.75
+      },
+      {
+        "id": "闭合墙面",
+        "match": {
+          "group": "architecture"
+        },
+        "terrain_id": "T_WALL",
+        "mode": "fill",
+        "coverage": "any",
+        "basis": "建筑层闭合轮廓"
+      },
+      {
+        "id": "开放墙线",
+        "match": {
+          "group": "architecture"
+        },
+        "terrain_id": "T_WALL",
+        "mode": "trace",
+        "open_only": true,
+        "basis": "建筑层开放墙线穿过的1米格，不推定墙体米制厚度"
+      },
+      {
+        "id": "移车台坑禁行",
+        "terrain_id": "T_OBSTACLE",
+        "mode": "fill",
+        "polygon_m": [
+          [
+            201.766636,
+            46.594082
+          ],
+          [
+            225.766636,
+            46.594082
+          ],
+          [
+            225.766636,
+            168.744082
+          ],
+          [
+            201.766636,
+            168.744082
+          ]
+        ],
+        "source_ref": "输入项目 layout.extensions.cad_fitting.blocked_pit；原DWG句柄 1730FD,1730FF,173101,173103",
+        "basis": "用户明确该处坑地禁行；原图第0层四条线闭合为坑区外缘，内侧有平行轨道。按外缘与1米格正面积相交保守落格。"
+      }
+    ]
+  }
+}
