@@ -20,8 +20,8 @@
     host: null,
     tab: 'library',
     lib: {
-      files: [], bindings: [], loaded: false, busy: false,
-      preview: null, stale: false,
+      files: [], bindings: [], closedBindings: [], loaded: false, busy: false,
+      preview: null, stale: false, batchId: '',
       resolutions: { plan_unmapped: {}, bom_unscheduled: {} },
     },
     params: {
@@ -128,13 +128,13 @@
       '<button class="wb-btn wb-btn-primary" type="button" id="fcUploadBtn">上传并解析工作表</button>',
       '</div><p class="fc-hint" id="fcUploadHint"></p>',
       '<div class="wb-table-wrap fc-table-wrap"><table class="wb-table fc-table">',
-      '<thead><tr><th>类别</th><th>文件</th><th>工作表</th><th>导入时间</th></tr></thead>',
+      '<thead><tr><th>类别</th><th>文件</th><th>工作表</th><th>导入时间（北京时间）</th><th>操作</th></tr></thead>',
       '<tbody id="fcWorkbookBody"></tbody></table></div></div>',
 
       '<div class="wb-card"><div class="wb-card-header"><div>',
       '<h3 class="wb-card-title">二、已启用车辆资料版本</h3>',
-      '<p class="wb-card-subtitle">已核对并启用的车辆绑定；可一键回填下方核对表单。</p>',
-      '</div><button class="wb-btn" type="button" id="fcBindingRefresh">刷新列表</button></div>',
+      '<p class="wb-card-subtitle">可回填核对表单、调整批次名称、停用/恢复或删除未排产的车辆绑定。</p>',
+      '</div><div class="wb-inline-actions"><label class="fc-check"><input id="fcShowClosedBindings" type="checkbox"> 显示已停用批次</label><button class="wb-btn" type="button" id="fcBindingRefresh">刷新列表</button></div></div>',
       '<div class="wb-table-wrap fc-table-wrap"><table class="wb-table fc-table">',
       '<thead><tr><th>车号</th><th>计划工作表</th><th>BOM 工作表</th><th>检修批次</th><th>资料版本指纹</th><th>操作</th></tr></thead>',
       '<tbody id="fcBindingBody"></tbody></table></div><p class="fc-hint" id="fcBindingHint"></p></div>',
@@ -149,6 +149,11 @@
       '<div class="wb-field"><label for="fcPlanSheet">计划工作表</label><select id="fcPlanSheet" class="wb-select"></select></div>',
       '<div class="wb-field"><label for="fcBomVersion">BOM 版本</label><select id="fcBomVersion" class="wb-select"></select></div>',
       '<div class="wb-field"><label for="fcBomSheet">BOM 工作表</label><select id="fcBomSheet" class="wb-select"></select></div>',
+      '<div class="wb-field"><label for="fcPlanStartDate">通用计划第 1 天（可选）</label>',
+      '<input id="fcPlanStartDate" type="date" class="wb-input" aria-describedby="fcPlanDateHint">',
+      '<p class="fc-hint" id="fcPlanDateHint">按自然日补齐缺失日期。只有天数且未设起点时，暂不判定滞后。</p></div>',
+      '<div class="wb-field"><label class="fc-check"><input id="fcRebasePlan" type="checkbox"> 仅按天数重排</label>',
+      '<p class="fc-hint">复用其他车的旧计划时勾选，按上方起点重新计算所有日期，保留原表。</p></div>',
       '<div class="wb-field"><label class="fc-check"><input id="fcNewBatch" type="checkbox"> 新建检修批次</label>',
       '<p class="fc-hint">不勾选时沿用该车当前在修批次；该车暂无批次时自动新建。</p></div>',
       '</div>',
@@ -170,6 +175,7 @@
       '<button class="wb-btn" type="button" id="fcPresetField">套用车间现场试算预设</button>',
       '<button class="wb-btn" type="button" id="fcPresetVerified">套用现场全项核实模板</button>',
       '<button class="wb-btn" type="button" id="fcPresetSynthetic">套用合成演示模板</button>',
+      '<button class="wb-btn" type="button" id="fcUpdateParamsBtn" disabled title="先在下方点击某个版本的「载入编辑」后，才可直接保存修改到原版本">保存修改（更新当前版本）</button>',
       '<button class="wb-btn wb-btn-primary" type="button" id="fcSaveParamsBtn">另存为新版本</button>',
       '</div><p class="fc-hint" id="fcParamsStatus"></p></div>',
 
@@ -303,6 +309,8 @@
       '<div class="fc-map-loader"><label class="fc-mini" for="fcMapSelect">库内地图</label>',
       '<select id="fcMapSelect" class="wb-select"></select>',
       '<button class="wb-btn" type="button" id="fcLoadMapBtn">载入所选地图</button>',
+      '<button class="wb-btn" type="button" id="fcRenameMapBtn" disabled title="请先选择库内地图版本">重命名地图</button>',
+      '<button class="wb-btn wb-btn-danger" type="button" id="fcDeleteMapBtn" disabled title="请先选择库内地图版本">删除地图</button>',
       '<button class="wb-btn" type="button" id="fcRefreshMapsBtn">刷新地图库</button></div></div>',
       '<p class="fc-hint" id="fcMapStatus"></p>',
       '<div class="fc-frame-slot" data-frame="map"><div class="wb-empty">正在按需准备 1m 场地网格画板…</div></div>',
@@ -342,7 +350,9 @@
     });
     (S.host || document).querySelectorAll('[data-fc-mapmode]').forEach(function (button) {
       button.addEventListener('click', function () {
-        setMapMode(button.getAttribute('data-fc-mapmode'));
+        const mode = button.getAttribute('data-fc-mapmode');
+        setMapMode(mode);
+        WB.replaceParams({ tab: mode });
       });
     });
   }
@@ -351,15 +361,33 @@
     const requested = tab === 'cad' ? 'cad' : tab;
     const target = requested === 'cad' ? 'map' : requested;
     setTab(target);
-    if (requested === 'cad') setMapMode('cad');
+    if (target === 'map') setMapMode(requested);
+    if (WB.state.currentView === 'foundation-config') WB.replaceParams({ ...(params || {}), tab: requested });
     try {
       if (target === 'library') await refreshLibrary(S.lib.loaded);
       if (target === 'params') {
         await ensureParamsData();
-        if (params && params.parameter_version_id) await loadParameterVersion(params.parameter_version_id);
-        else await refreshPoints(true);
+        const pid = params && str(params.parameter_version_id || params.id);
+        if (pid && S.params.versions.some(function (row) { return str(row.id) === pid; })) {
+          await loadParameterVersion(pid);
+        } else {
+          await refreshPoints(true);
+        }
       }
-      if (target === 'map') await ensureMaps(true);
+      if (target === 'map') {
+        await ensureMaps(true);
+        const mid = params && str(params.id);
+        if (mid) {
+          const hit = S.params.maps.find(function (item) {
+            return str(item.id) === mid || str(item.path) === mid;
+          });
+          if (hit && $('fcMapSelect')) {
+            $('fcMapSelect').value = str(hit.id);
+            syncMapActionButtons();
+            setHint('fcMapStatus', '已定位库内地图「' + str(hit.name) + ' · v' + str(hit.version) + '」；点击「载入所选地图」即可打开到画板（会替换当前画板内容）。');
+          }
+        }
+      }
     } catch (error) {
       fail(error, '载入资料库与参数视图');
     }
@@ -390,6 +418,32 @@
       const tab = ['library', 'params', 'map', 'cad'].indexOf(str(options.tab)) >= 0 ? str(options.tab) : S.tab;
       await selectTab(tab, options);
     },
+    onDiscard: function () {
+      if (!WB.isDirty('foundation-params')) return;
+      if (S.params.busy) {
+        WB.toast('参数正在保存，完成后再切换。', 'info');
+        return false;
+      }
+      const saved = S.params.baseline;
+      if (saved && S.params.versions.some(row => row.id === saved.id)) {
+        return loadParameterVersion(saved.id, true);
+      }
+      $('fcParamsName').value = '';
+      S.params.candidates = [];
+      $('fcSolverTimeLimit').value = $('fcSolverTimeLimit').defaultValue;
+      $('fcSolverWorkers').value = $('fcSolverWorkers').defaultValue;
+      $('fcSolverGreedy').checked = $('fcSolverGreedy').defaultChecked;
+      return applyPreset('field_trial', { silent: true });
+    },
+    onRefresh: async function () {
+      if (S.tab === 'map') return ensureMaps(false);
+      if (S.tab !== 'params') return refreshLibrary(false);
+      if (WB.isDirty('foundation-params')) {
+        WB.toast('已保留未保存的参数，请保存后再刷新版本。', 'info');
+        return false;
+      }
+      return ensureParamsData(true);
+    },
     onHide: function () {
       setParamHint('');
     },
@@ -410,37 +464,71 @@
     const tbody = $('fcWorkbookBody');
     if (!tbody) return;
     if (!S.lib.files.length) {
-      tbody.innerHTML = '<tr><td class="fc-table-note" colspan="4">资料库尚无工作簿；请先上传计划和 BOM 的 .xlsx 文件。</td></tr>';
+      tbody.innerHTML = '<tr><td class="fc-table-note" colspan="5">资料库尚无工作簿；请先上传计划和 BOM 的 .xlsx 文件。</td></tr>';
       return;
     }
     tbody.innerHTML = S.lib.files.map(function (item) {
       const sheets = Array.isArray(item.sheets) ? item.sheets.join('、') : '';
+      const usedBy = S.lib.bindings.filter(function (b) {
+        return b && b[item.kind + '_version_id'] === item.id;
+      });
+      const delTitle = usedBy.length
+        ? '正被 ' + usedBy.map(function (b) { return (pad2(b.train_id) || b.train_id) + '车'; }).join('、') + ' 使用，请先切换或停用/删除该车绑定后再删'
+        : '从资料库删除该工作簿';
       return '<tr>' + td('类别', item.kind === 'plan' ? '生产计划' : '物料清单（BOM）')
         + td('文件', '<strong>' + esc(item.name) + '</strong>')
         + td('工作表', esc(sheets || '—'))
-        + td('导入时间', esc(WB.dateText(item.created_at))) + '</tr>';
+        + td('导入时间', esc(WB.dateText(item.created_at)))
+        + td('操作', '<div class="wb-inline-actions">'
+          + '<button class="wb-btn wb-btn-sm" type="button" data-waction="rename" data-wkind="' + esc(item.kind) + '" data-wid="' + esc(item.id) + '">重命名</button>'
+          + '<button class="wb-btn wb-btn-sm wb-btn-danger" type="button" data-waction="delete" data-wkind="' + esc(item.kind) + '" data-wid="' + esc(item.id) + '"'
+          + (usedBy.length ? ' disabled' : '') + ' title="' + esc(delTitle) + '">删除</button></div>')
+        + '</tr>';
     }).join('');
   }
 
   function renderBindingTable() {
     const tbody = $('fcBindingBody');
     if (!tbody) return;
-    if (!S.lib.bindings.length) {
+    const showClosed = Boolean($('fcShowClosedBindings') && $('fcShowClosedBindings').checked);
+    const activeRows = S.lib.bindings.map(function (item, idx) { return { item: item, closed: false, index: idx }; });
+    const closedRows = showClosed ? (S.lib.closedBindings || []).map(function (item, idx) { return { item: item, closed: true, index: idx }; }) : [];
+    const allRows = activeRows.concat(closedRows);
+    if (!allRows.length) {
       tbody.innerHTML = '<tr><td class="fc-table-note" colspan="6">尚无已启用车辆；完成下方双向核对后可在此查看绑定。</td></tr>';
-      setHint('fcBindingHint', '已生成资料库版本但尚未启用任何车辆。');
+      setHint('fcBindingHint', (S.lib.closedBindings && S.lib.closedBindings.length)
+        ? '当前无启用中车辆（另有 ' + S.lib.closedBindings.length + ' 个已停用批次，勾选「显示已停用批次」可查看或恢复）。'
+        : S.lib.files.length ? '已导入工作簿，尚未启用任何车辆。' : '暂无工作簿，请先导入计划与 BOM。');
       return;
     }
-    tbody.innerHTML = S.lib.bindings.map(function (item, index) {
-      const batch = str(item.batch_id);
-      return '<tr>' + td('车号', esc(pad2(item.train_id) || str(item.train_id)) + ' 车')
-        + td('计划工作表', esc(item.plan_sheet || '—'))
+    tbody.innerHTML = allRows.map(function (entry) {
+      const item = entry.item;
+      const bid = str(item.batch_id);
+      const label = str(item.batch_label) || (bid ? bid.slice(0, 8) : '未记录');
+      const planCount = Number(item.plan_count || 0);
+      const delDisabled = planCount > 0 || !bid;
+      const delTitle = !bid
+        ? '缺少批次标识'
+        : (planCount > 0 ? '该批次已有 ' + planCount + ' 份排产/配送记录，不可直接删除；请使用「停用」隐藏，或先在实绩回顾中删除相关计划' : '彻底删除该绑定与空检修批次');
+      const actions = entry.closed
+        ? '<button class="wb-btn wb-btn-sm wb-btn-primary" type="button" data-baction="restore" data-bid="' + esc(bid) + '">恢复启用</button>'
+          + '<button class="wb-btn wb-btn-sm" type="button" data-baction="rename" data-bid="' + esc(bid) + '" data-label="' + esc(label) + '">改批次名</button>'
+          + '<button class="wb-btn wb-btn-sm wb-btn-danger" type="button" data-baction="delete" data-bid="' + esc(bid) + '"' + (delDisabled ? ' disabled' : '') + ' title="' + esc(delTitle) + '">删除</button>'
+        : '<button class="wb-btn wb-btn-sm" type="button" data-baction="load" data-index="' + entry.index + '">回填核对表单</button>'
+          + '<button class="wb-btn wb-btn-sm" type="button" data-baction="rename" data-bid="' + esc(bid) + '" data-label="' + esc(label) + '">改批次名</button>'
+          + '<button class="wb-btn wb-btn-sm" type="button" data-baction="close" data-bid="' + esc(bid) + '" title="停用后从排产来源中隐藏，保留历史台账，可随时恢复">停用</button>'
+          + '<button class="wb-btn wb-btn-sm wb-btn-danger" type="button" data-baction="delete" data-bid="' + esc(bid) + '"' + (delDisabled ? ' disabled' : '') + ' title="' + esc(delTitle) + '">删除</button>';
+      return '<tr>' + td('车号', esc(pad2(item.train_id) || str(item.train_id)) + ' 车' + (entry.closed ? ' <span class="wb-badge is-warn">已停用</span>' : ''))
+        + td('计划工作表', esc(item.plan_sheet || '—') + (item.plan_start_date
+          ? '<br><small class="fc-mini">第 1 天 ' + esc(item.plan_start_date) + (item.rebase_plan ? ' · 按天重排' : ' · 补缺') + '</small>' : ''))
         + td('BOM 工作表', esc(item.bom_sheet || '—'))
-        + td('检修批次', '<span class="fc-key">' + esc(batch ? batch.slice(0, 8) : '未记录') + '</span>')
+        + td('检修批次', '<div>' + esc(label) + '</div>' + (planCount > 0 ? '<small class="fc-mini">已关联 ' + planCount + ' 份计划</small>' : '<small class="fc-mini">尚无排产计划</small>'))
         + td('资料版本指纹', '<span class="fc-key">' + esc(shortId(item.source_id)) + '</span>')
-        + td('操作', '<button class="wb-btn wb-btn-sm" type="button" data-baction="load" data-index="' + index + '">回填核对表单</button>')
+        + td('操作', '<div class="wb-inline-actions">' + actions + '</div>')
         + '</tr>';
     }).join('');
-    setHint('fcBindingHint', '已启用车辆 ' + S.lib.bindings.length + ' 辆；回填后请重新预览核对。');
+    const closedTotal = (S.lib.closedBindings || []).length;
+    setHint('fcBindingHint', '已启用车辆 ' + S.lib.bindings.length + ' 辆' + (closedTotal ? '，已停用批次 ' + closedTotal + ' 个' : '') + '；可回填核对、调整批次名、停用或删除空绑定。');
   }
 
   function renderLibrarySelects() {
@@ -470,10 +558,12 @@
       const result = await WB.post('library/list', {});
       S.lib.files = Array.isArray(result.files) ? result.files : [];
       S.lib.bindings = Array.isArray(result.bindings) ? result.bindings : [];
+      S.lib.closedBindings = Array.isArray(result.closed_bindings) ? result.closed_bindings : [];
       S.lib.loaded = true;
       renderWorkbookTable();
       renderBindingTable();
       renderLibrarySelects();
+      syncBatchCalendar(null, true);
       if (!quiet) {
         setHint('fcUploadHint', '资料库已同步：工作簿 ' + S.lib.files.length + ' 份，已启用车辆 ' + S.lib.bindings.length + ' 辆。', 'is-ok');
       }
@@ -525,6 +615,7 @@
         }));
         target.value = item.id;
         renderSheetSelects();
+        syncBindingResolutions();
         updateActivateButton();
       }
       setHint('fcUploadHint', '已上传「' + item.name + '」，工作表：' + ((item.sheets || []).join('、') || '—') + '。', 'is-ok');
@@ -536,6 +627,32 @@
     }
   }
 
+  function syncBindingResolutions() {
+    const bound = S.lib.bindings.find(function (b) {
+      return b.batch_id === S.lib.batchId && b.plan_version_id === $('fcPlanVersion').value
+        && b.bom_version_id === $('fcBomVersion').value && b.plan_sheet === $('fcPlanSheet').value
+        && b.bom_sheet === $('fcBomSheet').value;
+    });
+    S.lib.resolutions = Object.assign({ plan_unmapped: {}, bom_unscheduled: {} },
+      clone(bound && bound.reconciliation_resolutions || {}));
+  }
+
+  function syncBatchCalendar(binding, refresh) {
+    const train = pad2($('fcTrainId').value);
+    if (!binding && !$('fcNewBatch').checked) {
+      const matches = S.lib.bindings.filter(function (b) { return b.train_id === train; });
+      binding = matches.find(function (b) { return b.batch_id === S.lib.batchId; })
+        || (matches.length === 1 ? matches[0] : null);
+    }
+    const key = [train, $('fcNewBatch').checked, binding && binding.batch_id, binding && binding.source_id].join('.');
+    if (refresh && S.lib.calendarOwner === key) return;
+    S.lib.calendarOwner = key;
+    S.lib.batchId = binding ? binding.batch_id : '';
+    syncBindingResolutions();
+    $('fcPlanStartDate').value = binding && binding.plan_start_date || '';
+    $('fcRebasePlan').checked = Boolean(binding && binding.rebase_plan);
+  }
+
   function libraryRequest() {
     return {
       train_id: pad2($('fcTrainId').value) || str($('fcTrainId').value),
@@ -544,6 +661,9 @@
       bom_version_id: $('fcBomVersion').value,
       bom_sheet: $('fcBomSheet').value,
       new_batch: Boolean($('fcNewBatch').checked),
+      batch_id: S.lib.batchId,
+      plan_start_date: $('fcPlanStartDate').value,
+      rebase_plan: $('fcRebasePlan').checked,
       reconciliation_resolutions: clone(S.lib.resolutions),
     };
   }
@@ -554,6 +674,11 @@
     if (!request.bom_version_id) return '请先上传并选择 BOM 版本';
     if (!request.bom_sheet) return '请选择 BOM 工作表';
     if (!request.train_id) return '请选择目标列车车号';
+    if (!request.new_batch && !request.batch_id && S.lib.bindings.filter(function (b) { return b.train_id === request.train_id; }).length > 1) {
+      return '该车有多个在修批次，请先从已启用车辆列表回填目标批次。';
+    }
+    if ($('fcPlanStartDate').validity.badInput) return '请填写完整的通用计划起点日期。';
+    if (request.rebase_plan && !request.plan_start_date) return '按天数重排前请填写通用计划第 1 天日期。';
     return '';
   }
 
@@ -646,21 +771,37 @@
     const rec = preview.reconciliation || {};
     const planItems = rec.plan_unmapped_items || [];
     const groups = rec.bom_unscheduled_groups || [];
-    const unresolved = (diff.unresolved || []).length || rec.unresolved_alert_count || 0;
+    const unresolved = Number(rec.unresolved_alert_count || 0);
     const sources = preview.sources || {};
+    const days = preview.days || [];
+    const projected = days.filter(function (d) { return d.relative_day; });
+    const missing = days.filter(function (d) { return !d.date_iso; }).length;
+    const dates = days.filter(function (d) { return d.date_iso; }).map(function (d) { return d.date_iso; }).sort();
+    const conflicting = projected.length && days.some(function (d, i) {
+      return i && d.date_iso && days[i - 1].date_iso && d.date_iso <= days[i - 1].date_iso;
+    });
+    const calendar = [
+      dates.length ? '计划范围 ' + dates[0] + ' 至 ' + dates[dates.length - 1] : '',
+      projected.length ? '按自然日' + (preview.rebase_plan ? '重排 ' : '补齐 ') + projected.length + ' 天' : '',
+      preview.plan_start_date && !projected.length ? '已沿用原表日期，需重排请勾选“仅按天数重排”' : '',
+      preview.day_number_fallback ? '天数编号重复或倒序，已按从左至右的日块顺序连续计算，请核对' : '',
+      conflicting ? '补齐后日期重复或倒序，请核对起点，复用旧计划可改为仅按天数重排' : '',
+      missing ? missing + ' 个日块缺少日期，填写通用计划第 1 天后才能核算对应滞后' : '',
+    ].filter(Boolean).join(' · ');
     host.innerHTML = '<div class="wb-alert is-warn" id="fcPreviewStale" hidden>'
       + '表单或行内处置已改变，预览结果已过期；请重新点击「预览双向核对差异」。</div>'
       + '<div class="fc-preview-head"><h4 class="fc-preview-title">双向核对差异摘要</h4>'
       + '<span class="wb-badge is-info">' + esc(preview.train_id || '—') + ' 车</span>'
       + '<span class="wb-badge">' + esc(preview.plan_sheet || '—') + ' ↔ ' + esc(preview.bom_sheet || '—') + '</span>'
-      + '<span class="wb-badge ' + (unresolved ? 'is-warn' : 'is-ok') + '">未关联 ' + unresolved + ' 项</span></div>'
+      + '<span class="wb-badge ' + (unresolved ? 'is-warn' : 'is-ok') + '">计划与 BOM 待核对 ' + unresolved + ' 项</span></div>'
       + '<div class="fc-preview-meta"><span>计划版本指纹 ' + esc(shortId(sources.plan && sources.plan.sha256)) + '</span>'
       + '<span>BOM 版本指纹 ' + esc(shortId(sources.bom && sources.bom.sha256)) + '</span>'
       + '<span>' + (preview.new_batch ? '将新建检修批次' : '并入当前在修批次') + '</span></div>'
+      + (calendar ? '<p class="fc-hint ' + (missing || conflicting || preview.day_number_fallback || (preview.plan_start_date && !projected.length) ? 'is-warn' : 'is-ok') + '">' + esc(calendar) + '</p>' : '')
       + '<div class="fc-diff-grid">' + diffCard('新增工序 / 物料包', diff.added, 'is-ok')
       + diffCard('移除工序 / 物料包', diff.removed, 'is-danger')
       + diffCard('内容变更', diff.changed, 'is-warn')
-      + diffCard('未关联待处置', diff.unresolved, 'is-warn') + '</div>'
+      + diffCard('待设定适用车厢', diff.unresolved, 'is-warn') + '</div>'
       + '<div class="fc-recon-block"><p class="fc-recon-title">1. 计划已排程但未绑定 BOM（' + planItems.length + ' 项）</p>'
       + (planItems.length ? planItems.map(planReconItem).join('') : '<p class="fc-hint">全部计划工序均已对齐物料包或已分类。</p>') + '</div>'
       + '<div class="fc-recon-block"><p class="fc-recon-title">2. BOM 独立物料包未排程（' + groups.length + ' 项）</p>'
@@ -676,39 +817,166 @@
     $('fcTrainId').value = '06';
     $('fcUploadBtn').addEventListener('click', uploadWorkbook);
     $('fcBindingRefresh').addEventListener('click', function () { refreshLibrary(false); });
-    ['fcTrainId', 'fcPlanVersion', 'fcBomVersion', 'fcNewBatch'].forEach(function (id) {
+    if ($('fcShowClosedBindings')) {
+      $('fcShowClosedBindings').addEventListener('change', renderBindingTable);
+    }
+    $('fcWorkbookBody').addEventListener('click', async function (event) {
+      const button = event.target.closest('[data-waction]');
+      if (!button) return;
+      const action = button.getAttribute('data-waction');
+      const kind = button.getAttribute('data-wkind');
+      const id = button.getAttribute('data-wid');
+      const item = findWorkbook(kind, id);
+      if (!item) return;
+      if (action === 'rename') {
+        const nextName = await WB.promptDialog({
+          title: '重命名工作簿',
+          message: '只调整显示名称，保留原文件内容。名称不能包含 / \\ : * ? " < > |。',
+          label: '新文件名称（自动保留 .xlsx 后缀）',
+          value: item.name,
+          placeholder: '例如：06车架修生产计划_V2.xlsx',
+          maxLength: 120,
+        });
+        if (!nextName || nextName === item.name) return;
+        try {
+          const updated = await WB.post('library/rename', { kind: kind, id: id, name: nextName });
+          await refreshLibrary(true);
+          setHint('fcUploadHint', '已将工作簿重命名为「' + (updated.name || nextName) + '」。', 'is-ok');
+          WB.toast('工作簿已重命名', 'ok');
+          WB.emit('library-activated', updated);
+        } catch (error) {
+          setHint('fcUploadHint', '重命名失败：' + fail(error, '重命名工作簿'), 'is-error');
+        }
+      } else if (action === 'delete') {
+        const confirmed = await WB.confirmDialog({
+          title: '删除工作簿',
+          message: '确认从资料库中删除「' + item.name + '」？\n仅未在已启用车辆中使用的工作簿可删除；原始本机硬盘文件不受影响。',
+          confirmText: '确认删除',
+          cancelText: '返回保留',
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await WB.post('library/delete', { kind: kind, id: id });
+          await refreshLibrary(true);
+          setHint('fcUploadHint', '已删除工作簿「' + item.name + '」。', 'is-ok');
+          WB.toast('工作簿已删除', 'ok');
+          WB.emit('library-activated', { deleted: id });
+        } catch (error) {
+          setHint('fcUploadHint', '删除失败：' + fail(error, '删除工作簿'), 'is-error');
+        }
+      }
+    });
+    ['fcTrainId', 'fcPlanVersion', 'fcBomVersion', 'fcNewBatch', 'fcRebasePlan'].forEach(function (id) {
       $(id).addEventListener('change', function () {
-        if (id === 'fcPlanVersion' || id === 'fcBomVersion') renderSheetSelects();
+        if (id === 'fcPlanVersion' || id === 'fcBomVersion') {
+          renderSheetSelects();
+          syncBindingResolutions();
+        }
+        if (id === 'fcTrainId' || id === 'fcNewBatch') syncBatchCalendar();
         markPreviewStale();
       });
     });
-    $('fcPlanSheet').addEventListener('change', function () { markPreviewStale(); });
-    $('fcBomSheet').addEventListener('change', function () { markPreviewStale(); });
+    $('fcPlanStartDate').addEventListener('input', function () { markPreviewStale(); });
+    ['fcPlanSheet', 'fcBomSheet'].forEach(function (id) {
+      $(id).addEventListener('change', function () { syncBindingResolutions(); markPreviewStale(); });
+    });
     $('fcPreviewBtn').addEventListener('click', previewLibrary);
     $('fcActivateBtn').addEventListener('click', activateLibrary);
-    $('fcBindingBody').addEventListener('click', function (event) {
-      const button = event.target.closest('[data-baction="load"]');
+    $('fcBindingBody').addEventListener('click', async function (event) {
+      const button = event.target.closest('[data-baction]');
       if (!button) return;
-      const binding = S.lib.bindings[Number(button.dataset.index)];
-      if (!binding) return;
-      const planTarget = $('fcPlanVersion');
-      const bomTarget = $('fcBomVersion');
-      if (findWorkbook('plan', binding.plan_version_id)) {
-        renderLibrarySelects();
-        planTarget.value = binding.plan_version_id;
+      const action = button.getAttribute('data-baction');
+      if (action === 'load') {
+        const binding = S.lib.bindings[Number(button.dataset.index)];
+        if (!binding) return;
+        const planTarget = $('fcPlanVersion');
+        const bomTarget = $('fcBomVersion');
+        if (findWorkbook('plan', binding.plan_version_id)) {
+          renderLibrarySelects();
+          planTarget.value = binding.plan_version_id;
+        }
+        renderSheetSelects();
+        if (binding.plan_sheet) $('fcPlanSheet').value = binding.plan_sheet;
+        if (findWorkbook('bom', binding.bom_version_id)) bomTarget.value = binding.bom_version_id;
+        renderSheetSelects();
+        if (binding.bom_sheet) $('fcBomSheet').value = binding.bom_sheet;
+        if (binding.train_id) $('fcTrainId').value = pad2(binding.train_id);
+        $('fcNewBatch').checked = false;
+        syncBatchCalendar(binding);
+        S.lib.preview = null;
+        S.lib.stale = false;
+        renderPreview();
+        setHint('fcLibraryHint', '已回填该车资料版本；请点击「预览双向核对差异」重新核对后启用。', 'is-ok');
+        return;
       }
-      renderSheetSelects();
-      if (binding.plan_sheet) $('fcPlanSheet').value = binding.plan_sheet;
-      if (findWorkbook('bom', binding.bom_version_id)) bomTarget.value = binding.bom_version_id;
-      renderSheetSelects();
-      if (binding.bom_sheet) $('fcBomSheet').value = binding.bom_sheet;
-      if (binding.train_id) $('fcTrainId').value = pad2(binding.train_id);
-      $('fcNewBatch').checked = false;
-      S.lib.resolutions = { plan_unmapped: {}, bom_unscheduled: {} };
-      S.lib.preview = null;
-      S.lib.stale = false;
-      renderPreview();
-      setHint('fcLibraryHint', '已回填该车资料版本；请点击「预览双向核对差异」重新核对后启用。', 'is-ok');
+      const bid = button.getAttribute('data-bid');
+      if (!bid) return;
+      if (action === 'rename') {
+        const curLabel = button.getAttribute('data-label') || '';
+        const nextLabel = await WB.promptDialog({
+          title: '调整检修批次名称',
+          message: '为该车辆的检修批次设置易识别的名称（排产中心与待办池将同步展示）。',
+          label: '检修批次名称',
+          value: curLabel,
+          placeholder: '例如：06车 2026年12月架修批次',
+          maxLength: 80,
+        });
+        if (!nextLabel || nextLabel === curLabel) return;
+        try {
+          await WB.post('library/rename-batch', { batch_id: bid, label: nextLabel });
+          await refreshLibrary(true);
+          WB.toast('检修批次名称已更新', 'ok');
+          WB.emit('library-activated', { batch_id: bid });
+        } catch (error) {
+          fail(error, '调整批次名称');
+        }
+      } else if (action === 'close') {
+        const target = S.lib.bindings.find(item => str(item.batch_id) === bid);
+        if (!target) return WB.toast('批次已变化，请刷新列表后重试。', 'warn');
+        const confirmed = await WB.confirmDialog({
+          title: '停用该车辆资料版本？',
+          message: '将停用 ' + target.train_id + ' 车「' + (target.batch_label || bid) + '」（批次 ' + bid + '）。\n停用后该批次不再出现在日常排产来源下拉中，但历史排产与实绩台账完整保留，随时可勾选「显示已停用批次」恢复启用。',
+          confirmText: '确认停用',
+          cancelText: '返回保留',
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await WB.post('library/delete-binding', { batch_id: bid, mode: 'close' });
+          await refreshLibrary(true);
+          WB.toast('已停用该车辆批次', 'ok');
+          WB.emit('library-activated', { batch_id: bid });
+        } catch (error) {
+          fail(error, '停用车辆批次');
+        }
+      } else if (action === 'restore') {
+        try {
+          await WB.post('library/restore-batch', { batch_id: bid });
+          await refreshLibrary(true);
+          WB.toast('已恢复启用该车辆批次', 'ok');
+          WB.emit('library-activated', { batch_id: bid });
+        } catch (error) {
+          fail(error, '恢复车辆批次');
+        }
+      } else if (action === 'delete') {
+        const confirmed = await WB.confirmDialog({
+          title: '彻底删除车辆资料绑定与批次？',
+          message: '将移除该车辆的绑定关系及其待办工序目录（原上传工作簿保留在上方列表中）。仅无排产/配送记录的批次可删除。',
+          confirmText: '确认删除',
+          cancelText: '返回保留',
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await WB.post('library/delete-binding', { batch_id: bid, mode: 'delete' });
+          await refreshLibrary(true);
+          WB.toast('车辆绑定与空批次已删除', 'ok');
+          WB.emit('library-activated', { batch_id: bid });
+        } catch (error) {
+          fail(error, '删除车辆绑定');
+        }
+      }
     });
     $('fcPreviewHost').addEventListener('change', function (event) {
       const control = event.target.closest('[data-rec]');
@@ -765,12 +1033,20 @@
     setHint('fcLibraryHint', '正在解析工作簿并核对双向差异，请稍候…');
     try {
       const result = await WB.post('library/preview', request);
+      if (JSON.stringify(request) !== JSON.stringify(libraryRequest())) {
+        markPreviewStale();
+        setHint('fcLibraryHint', '核对期间表单已修改，请重新预览。', 'is-warn');
+        return;
+      }
       S.lib.preview = result || null;
       S.lib.stale = false;
       renderPreview();
       const unresolved = result && result.diff && Array.isArray(result.diff.unresolved) ? result.diff.unresolved.length : 0;
-      setHint('fcLibraryHint', '核对完成：新增/移除/变更已列明，未关联工序 ' + unresolved + ' 项。处置完成后即可确认启用。',
-        unresolved ? 'is-warn' : 'is-ok');
+      const alerts = Number(result?.reconciliation?.unresolved_alert_count || 0);
+      setHint('fcLibraryHint', '核对完成，可确认启用。' +
+        (unresolved ? unresolved + ' 道工序待设定适用车厢，启用后请到待办池核对，保存范围后才能排入。' : '') +
+        (alerts ? '另有 ' + alerts + ' 项计划与 BOM 差异，请在生成求解快照前核对。' : ''),
+        unresolved || alerts ? 'is-warn' : 'is-ok');
     } catch (error) {
       setHint('fcLibraryHint', '双向核对失败：' + fail(error, '双向核对'), 'is-error');
     } finally {
@@ -816,6 +1092,9 @@
       S.lib.stale = false;
       S.lib.resolutions = { plan_unmapped: {}, bom_unscheduled: {} };
       renderPreview();
+      $('fcNewBatch').checked = false;
+      S.lib.batchId = result.batch_id;
+      S.lib.calendarOwner = '';
       await refreshLibrary(false);
       const label = result && result.batch_label ? result.batch_label : (request.new_batch ? '已新建检修批次' : '当前在修批次');
       setHint('fcLibraryHint', '已启用 ' + request.train_id + ' 车资料版本，检修批次：' + label + '。', 'is-ok');
@@ -1156,7 +1435,7 @@
       S.params.dataLoaded = true;
       renderMapSelect();
       renderVersionList();
-      if (!S.params.currentId) applyPreset('field_trial', { silent: true });
+      if (!S.params.currentId && !WB.isDirty('foundation-params')) applyPreset('field_trial', { silent: true });
       else refreshJson();
       setParamHint('参数默认值与历史版本已读取；表单改动后请另存为新版本。', 'is-ok');
     } catch (error) {
@@ -1199,7 +1478,18 @@
       + '<button class="wb-btn wb-btn-sm" type="button" data-vaction="load" data-vid="' + esc(item.id) + '">载入编辑</button>'
       + '<button class="wb-btn wb-btn-sm wb-btn-primary" type="button" data-vaction="apply" data-vid="' + esc(item.id) + '">应用到排产 ➔</button>'
       + '<button class="wb-btn wb-btn-sm" type="button" data-vaction="archive" data-vid="' + esc(item.id) + '">'
-      + (item.archived ? '取消归档' : '归档') + '</button></div></article>';
+      + (item.archived ? '取消归档' : '归档') + '</button>'
+      + '<button class="wb-btn wb-btn-sm wb-btn-danger" type="button" data-vaction="delete" data-vid="' + esc(item.id) + '">删除</button></div></article>';
+  }
+
+  function syncUpdateParamsBtn() {
+    const btn = $('fcUpdateParamsBtn');
+    if (!btn) return;
+    const hit = S.params.currentId && S.params.versions.find(function (row) { return row.id === S.params.currentId; });
+    btn.disabled = !hit || S.params.busy;
+    btn.title = hit
+      ? '直接保存修改覆盖当前编辑中的版本「' + hit.name + '」'
+      : '先在下方点击某个版本的「载入编辑」后，才可直接保存修改到原版本';
   }
 
   function renderVersionList() {
@@ -1248,7 +1538,7 @@
       lunch_break_forbidden: Boolean($('fcLunch').checked),
       use_hourly_events: Boolean($('fcHourlyEvents').checked),
       use_hourly_windows: Boolean($('fcHourlyWindows').checked),
-      map_binding: binding,
+      map_binding: regime === 'synthetic' && !mapPath ? {} : binding,
       vehicles: S.params.vehicles.map(function (row) {
         const entry = {
           id: str(row.id), type_id: str(row.type_id), capacity_kg: num(row.capacity_kg),
@@ -1447,10 +1737,18 @@
     return rows;
   }
 
-  function applyPreset(kind, options) {
+  async function allowReplace() {
+    return !WB.isDirty('foundation-params') || await WB.confirmDialog({
+      title: '替换当前参数？', message: '当前参数还未保存，继续将替换表单内容。',
+      confirmText: '放弃并替换', cancelText: '留在当前表单', danger: true,
+    });
+  }
+
+  async function applyPreset(kind, options) {
     const defaults = S.params.defaults;
     if (!defaults) return;
     const opts = options || {};
+    if (!opts.silent && !await allowReplace()) return;
     const preset = defaults.depot_field_preset && typeof defaults.depot_field_preset === 'object' ? defaults.depot_field_preset : {};
     const zoneRules = defaults.zone_dropoff_rules && typeof defaults.zone_dropoff_rules === 'object' ? defaults.zone_dropoff_rules : {};
     const zoneDefs = Array.isArray(zoneRules.zones) ? zoneRules.zones : [];
@@ -1521,6 +1819,7 @@
     }
     $('fcSolverEngine').value = 'ortools_cpsat';
     S.params.currentId = '';
+    syncUpdateParamsBtn();
     applyRegimeUi(false);
     updateClockHints();
     renderAllTables();
@@ -1568,6 +1867,8 @@
       S.params.versions.unshift(item);
       S.params.currentId = item.id;
       renderVersionList();
+      S.params.baseline = item;
+      syncUpdateParamsBtn();
       WB.setDirty('foundation-params', false);
       setParamHint('已另存为版本「' + item.name + '」；可一键应用到今日排产。', 'is-ok');
       WB.toast('参数模板已另存为新版本', 'ok');
@@ -1578,20 +1879,88 @@
     } finally {
       S.params.busy = false;
       $('fcSaveParamsBtn').disabled = false;
+      syncUpdateParamsBtn();
     }
   }
 
-  function loadParameterVersion(id) {
+  async function updateParams() {
+    if (S.params.busy || !S.params.currentId) return;
+    const overlay = collectOverlay();
+    const solver = collectSolver();
+    const verdict = validateParams(overlay, solver);
+    if (verdict.errors.length) {
+      setParamHint('无法保存修改：' + verdict.errors[0]
+        + (verdict.errors.length > 1 ? '（共 ' + verdict.errors.length + ' 项待修正）' : ''), 'is-error');
+      WB.toast(verdict.errors[0], 'error');
+      return;
+    }
+    const name = str($('fcParamsName').value).trim();
+    S.params.busy = true;
+    syncUpdateParamsBtn();
+    $('fcSaveParamsBtn').disabled = true;
+    setParamHint('正在保存对当前参数版本的修改…');
+    try {
+      const saved = await WB.post('parameters/update', {
+        id: S.params.currentId, name: name, overlay_params: overlay, solver: solver,
+      });
+      const item = normalizeVersion(saved);
+      S.params.versions = S.params.versions.map(function (row) { return row.id === item.id ? item : row; });
+      renderVersionList();
+      S.params.baseline = item;
+      syncUpdateParamsBtn();
+      WB.setDirty('foundation-params', false);
+      setParamHint('已原地更新参数版本「' + item.name + '」。', 'is-ok');
+      WB.toast('参数模板修改已保存', 'ok');
+      if (verdict.warnings.length) WB.toast(verdict.warnings[0], 'warn');
+      WB.emit('params-saved', item);
+    } catch (error) {
+      setParamHint('保存修改失败：' + fail(error, '更新参数版本'), 'is-error');
+    } finally {
+      S.params.busy = false;
+      $('fcSaveParamsBtn').disabled = false;
+      syncUpdateParamsBtn();
+    }
+  }
+
+  async function deleteParamVersion(id) {
+    const item = S.params.versions.find(function (row) { return row.id === id; });
+    if (!item) return;
+    const confirmed = await WB.confirmDialog({
+      title: '彻底删除参数模板版本？',
+      message: '确认彻底删除参数模板「' + item.name + '」？\n删除后不可恢复（已生成的排产快照不受影响）。',
+      confirmText: '确认删除',
+      cancelText: '返回保留',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await WB.post('parameters/delete', { id: id });
+      S.params.versions = S.params.versions.filter(function (row) { return row.id !== id; });
+      if (S.params.currentId === id) S.params.currentId = '';
+      renderVersionList();
+      syncUpdateParamsBtn();
+      setParamHint('已删除参数模板「' + item.name + '」。', 'is-ok');
+      WB.toast('参数模板已删除', 'ok');
+      WB.emit('params-saved', { deleted: id });
+    } catch (error) {
+      fail(error, '删除参数模板');
+    }
+  }
+
+  async function loadParameterVersion(id, discard) {
+    if (!discard && !await allowReplace()) return false;
     const item = S.params.versions.find(function (row) { return row.id === id; });
     if (!item) {
       WB.toast('未找到该参数版本，已保留当前表单', 'warn');
       return;
     }
     S.params.currentId = item.id;
+    S.params.baseline = item;
     $('fcParamsName').value = item.name;
     writeParamsForm(item.overlay_params, item.solver);
     renderVersionList();
-    setParamHint('已载入版本「' + item.name + '」；如需修改请另存为新版本。', 'is-ok');
+    syncUpdateParamsBtn();
+    setParamHint('已载入版本「' + item.name + '」；修改后可点「保存修改（更新当前版本）」或「另存为新版本」。', 'is-ok');
   }
 
   async function toggleArchive(id) {
@@ -1740,6 +2109,7 @@
     $('fcPresetVerified').addEventListener('click', function () { applyPreset('field_verified'); });
     $('fcPresetSynthetic').addEventListener('click', function () { applyPreset('synthetic'); });
     $('fcSaveParamsBtn').addEventListener('click', saveParams);
+    if ($('fcUpdateParamsBtn')) $('fcUpdateParamsBtn').addEventListener('click', updateParams);
     $('fcShowArchived').addEventListener('change', renderVersionList);
     $('fcVehicleAdd').addEventListener('click', function () {
       S.params.vehicles.push({ id: '', type_id: '', capacity_kg: null, speed_mps: null, depot_name: '', allowed_tiers: '', allowed_zones: '' });
@@ -1781,6 +2151,10 @@
       if (action === 'load') loadParameterVersion(id);
       else if (action === 'apply') applyToPlanning(id);
       else if (action === 'archive') toggleArchive(id);
+      else if (action === 'delete') deleteParamVersion(id);
+    });
+    $('fcOverlayJson').addEventListener('input', function () {
+      WB.setDirty('foundation-params', true, '底层参数 JSON 尚未回填并保存');
     });
     $('fcJsonApply').addEventListener('click', function () {
       let parsed;
@@ -1797,6 +2171,7 @@
       const overlay = parsed.overlay_params && typeof parsed.overlay_params === 'object' ? parsed.overlay_params : parsed;
       const solver = parsed.solver && typeof parsed.solver === 'object' ? parsed.solver : {};
       S.params.currentId = '';
+      syncUpdateParamsBtn();
       writeParamsForm(overlay, solver);
       renderVersionList();
       markParamsEdited();
@@ -1819,6 +2194,19 @@
   /* ------------------------------------------------------------------ */
   /* 1m 场地画板与 CAD 导入向导：按需挂载 iframe 与库内地图快捷切换        */
   /* ------------------------------------------------------------------ */
+  function syncMapActionButtons() {
+    const select = $('fcMapSelect');
+    const hasMap = Boolean(select && select.value);
+    ['fcLoadMapBtn', 'fcRenameMapBtn', 'fcDeleteMapBtn'].forEach(function (id) {
+      const btn = $(id);
+      if (!btn) return;
+      btn.disabled = !hasMap;
+      if (id !== 'fcLoadMapBtn') {
+        btn.title = hasMap ? '' : '请先在下拉框中选择库内地图版本';
+      }
+    });
+  }
+
   function renderMapPanelSelect() {
     const select = $('fcMapSelect');
     if (!select) return;
@@ -1827,6 +2215,7 @@
       return { value: str(item.id), label: str(item.name) + ' · v' + str(item.version) };
     }));
     if (S.params.maps.some(function (item) { return str(item.id) === previous; })) select.value = previous;
+    syncMapActionButtons();
   }
 
   function ensureFrame(kind) {
@@ -1928,11 +2317,68 @@
     }
   }
 
+  async function renameSelectedMap() {
+    const id = $('fcMapSelect').value;
+    if (!id) return WB.toast('请先选择要重命名的地图版本', 'warn');
+    const hit = S.params.maps.find(function (item) { return str(item.id) === id; });
+    const currentName = hit ? str(hit.name) : '';
+    const nextName = await WB.promptDialog({
+      title: '重命名库内地图',
+      message: '修改地图版本的显示名称（不改变地图编号与已有参数模板绑定）。',
+      label: '地图名称',
+      value: currentName,
+      placeholder: '例如：示范车间联合厂房_1m正式图',
+      maxLength: 120,
+    });
+    if (!nextName || nextName === currentName) return;
+    try {
+      const updated = await WB.post('maps/rename', { id: id, name: nextName });
+      await ensureMaps(true);
+      if ($('fcMapSelect')) $('fcMapSelect').value = id;
+      syncMapActionButtons();
+      setHint('fcMapStatus', '已将地图重命名为「' + (updated.name || nextName) + '」。', 'is-ok');
+      WB.toast('地图已重命名', 'ok');
+    } catch (error) {
+      setHint('fcMapStatus', '重命名失败：' + fail(error, '重命名地图'), 'is-error');
+    }
+  }
+
+  async function deleteSelectedMap() {
+    const id = $('fcMapSelect').value;
+    if (!id) return WB.toast('请先选择要删除的地图版本', 'warn');
+    const hit = S.params.maps.find(function (item) { return str(item.id) === id; });
+    const label = hit ? str(hit.name) + ' · v' + str(hit.version) : id;
+    const confirmed = await WB.confirmDialog({
+      title: '删除库内地图版本？',
+      message: '确认从地图库中删除「' + label + '」？\n若该地图正被未归档的参数模板引用，系统会提示先调整模板绑定。',
+      confirmText: '确认删除',
+      cancelText: '返回保留',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await WB.post('maps/delete', { id: id });
+      await ensureMaps(true);
+      setHint('fcMapStatus', '已删除地图版本「' + label + '」。', 'is-ok');
+      WB.toast('地图版本已删除', 'ok');
+    } catch (error) {
+      setHint('fcMapStatus', '删除失败：' + fail(error, '删除地图版本'), 'is-error');
+    }
+  }
+
   function bindMap() {
     $('fcRefreshMapsBtn').addEventListener('click', function () { ensureMaps(false); });
     $('fcLoadMapBtn').addEventListener('click', loadSelectedMap);
+    if ($('fcRenameMapBtn')) $('fcRenameMapBtn').addEventListener('click', renameSelectedMap);
+    if ($('fcDeleteMapBtn')) $('fcDeleteMapBtn').addEventListener('click', deleteSelectedMap);
     $('fcMapSelect').addEventListener('change', function () {
-      setHint('fcMapStatus', '已选择库内地图；点击「载入所选地图」后画板会按该版本刷新。');
+      syncMapActionButtons();
+      setHint('fcMapStatus', '已选择库内地图；可载入画板、重命名或删除该版本。');
+    });
+    window.addEventListener('message', function (event) {
+      if (event.origin !== location.origin || event.data?.type !== 'WB_MAP_CHANGED') return;
+      if (event.source !== S.host.querySelector('[data-frame="map"] iframe')?.contentWindow) return;
+      setHint('fcMapStatus', '当前画板「' + (event.data.name || '未命名场地') + '」。按 Ctrl+S 将当前图纸存入地图库。');
     });
     WB.on('map-saved', onMapSaved);
   }

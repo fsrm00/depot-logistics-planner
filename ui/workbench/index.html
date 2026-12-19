@@ -6,6 +6,10 @@
   <title>架修车间生产与物流统一工作台</title>
   <link rel="stylesheet" href="/workbench/shell.css">
   <link rel="stylesheet" href="/workbench/views/daily-ops.css">
+  <link rel="stylesheet" href="/workbench/views/team-card.css">
+  <link rel="stylesheet" href="/workbench/views/daily-controls.css">
+  <link rel="stylesheet" href="/workbench/views/review-calendar.css">
+  <link rel="stylesheet" href="/workbench/views/dashboard.css">
   <link rel="stylesheet" href="/workbench/views/dispatch-print.css">
   <link rel="stylesheet" href="/workbench/views/foundation-config.css">
 </head>
@@ -31,11 +35,12 @@
 
   <div class="wb-layout">
     <aside class="wb-sidebar" aria-label="主业务导航">
+      <button id="wbDrawerClose" type="button" class="wb-btn wb-btn-sm" aria-label="关闭功能导航">关闭 ×</button>
       <nav class="wb-nav-group">
         <div class="wb-nav-section-label">日常指挥与作业</div>
         <button class="wb-nav-item is-active" type="button" data-wb-nav="overview" aria-current="page">
           <span class="wb-nav-icon">总</span>
-          <span>总览与进度</span>
+          <span>项目总览</span>
         </button>
         <button class="wb-nav-item" type="button" data-wb-nav="daily-ops">
           <span class="wb-nav-icon">排</span>
@@ -55,6 +60,10 @@
           <span class="wb-nav-icon">资</span>
           <span>资料库与参数图纸</span>
         </button>
+        <button class="wb-nav-item" type="button" data-wb-nav="vehicle-archive">
+          <span class="wb-nav-icon">档</span>
+          <span>完工交付归档</span>
+        </button>
         <button class="wb-nav-item" type="button" data-wb-nav="system-admin">
           <span class="wb-nav-icon">维</span>
           <span>系统与数据维护</span>
@@ -68,13 +77,13 @@
     <main id="wbMain" class="wb-main" role="main">
       <div class="wb-view-header">
         <div>
-          <h1 id="wbViewTitle">总览与进度</h1>
-          <p id="wbViewSubtitle">车辆修程甘特进度、待办提醒与最近 7 类工作一键续做</p>
+          <h1 id="wbViewTitle">项目总览</h1>
+          <p id="wbViewSubtitle">交付进度、生产实绩与运输安排</p>
         </div>
       </div>
 
       <section id="view-overview" class="wb-view" aria-labelledby="wbViewTitle">
-        <div class="wb-card"><div class="wb-empty">总览与进度视图正在初始化…</div></div>
+        <div class="wb-card"><div class="wb-empty">项目总览视图正在初始化…</div></div>
       </section>
 
       <section id="view-daily-ops" class="wb-view" hidden>
@@ -93,6 +102,10 @@
         <div class="wb-card"><div class="wb-empty">资料库、参数模板与场地图纸视图正在初始化…</div></div>
       </section>
 
+      <section id="view-vehicle-archive" class="wb-view" hidden>
+        <div class="wb-card"><div class="wb-empty">完工交付归档视图正在初始化…</div></div>
+      </section>
+
       <section id="view-system-admin" class="wb-view" hidden>
         <div class="wb-card"><div class="wb-empty">系统与数据维护视图正在初始化…</div></div>
       </section>
@@ -104,9 +117,15 @@
     <button class="wb-bottom-btn" type="button" data-wb-nav="daily-ops">排产</button>
     <button class="wb-bottom-btn" type="button" data-wb-nav="review-calendar">回顾</button>
     <button class="wb-bottom-btn" type="button" data-wb-nav="transport-dispatch">运输</button>
-    <button class="wb-bottom-btn" type="button" data-wb-nav="foundation-config">资料</button>
+    <button class="wb-bottom-btn" type="button" data-wb-nav="vehicle-archive">归档</button>
     <button class="wb-bottom-btn" type="button" data-wb-nav="system-admin">维护</button>
   </nav>
+
+  <dialog id="wbRestartDialog" class="wb-dialog" aria-labelledby="wbRestartTitle">
+    <h2 id="wbRestartTitle">备份已恢复，请重启本地服务</h2>
+    <p>当前页面仍是恢复前的内容，所有业务操作已暂停。关闭并重新启动本地服务后，刷新页面读取恢复后的数据。</p>
+    <button type="button" class="wb-btn wb-btn-primary" id="wbRestartReload">已重启，刷新页面</button>
+  </dialog>
 
   <dialog id="wbConfirmDialog" class="wb-dialog" aria-labelledby="wbConfirmTitle">
     <h3 id="wbConfirmTitle">操作确认</h3>
@@ -117,15 +136,31 @@
     </div>
   </dialog>
 
+  <dialog id="wbPromptDialog" class="wb-dialog" aria-labelledby="wbPromptTitle">
+    <h3 id="wbPromptTitle">编辑内容</h3>
+    <p id="wbPromptMessage" hidden></p>
+    <form id="wbPromptForm" method="dialog" class="wb-dialog-form">
+      <div id="wbPromptFields" class="wb-dialog-fields"></div>
+      <div id="wbPromptError" class="wb-dialog-error" role="alert" hidden></div>
+      <div class="wb-dialog-actions">
+        <button id="wbPromptCancel" class="wb-btn" type="button">取消</button>
+        <button id="wbPromptOk" class="wb-btn wb-btn-primary" type="submit">保存修改</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="wbToastHost" class="wb-toast-host" aria-live="polite"></div>
 
   <script src="/workbench/api-client.js" defer></script>
   <script src="/workbench/shell.js" defer></script>
   <script src="/workbench/views/overview.js" defer></script>
+  <script src="/workbench/views/dashboard.js" defer></script>
+  <script src="/workbench/views/team-card.js" defer></script>
   <script src="/workbench/views/daily-ops.js" defer></script>
   <script src="/workbench/views/review-calendar.js" defer></script>
   <script src="/workbench/views/transport-dispatch.js" defer></script>
   <script src="/workbench/views/foundation-config.js" defer></script>
+  <script src="/workbench/views/vehicle-archive.js" defer></script>
   <script src="/workbench/views/system-admin.js" defer></script>
 </body>
 </html>

@@ -110,8 +110,6 @@ class DeliveryWorkspaceService(DeliveryCompilerMixin):
             text = path.read_text(encoding='utf-8-sig')
         except OSError:
             return None
-        if '"annotations"' not in text and '"zones"' not in text:
-            return None
         try:
             payload = json.loads(text)
         except ValueError:
@@ -157,8 +155,6 @@ class DeliveryWorkspaceService(DeliveryCompilerMixin):
                 name = str(raw_name).strip()
                 if name and name not in zones:
                     zones.append(name)
-        if not (workstations or access_points or zones):
-            return None
         rel_path = display_path or str(path.relative_to(self.root)).replace('\\', '/')
         category = self._classify_map_project(rel_path)
         max_names = self._facade_attr('MAX_NAMES_PER_PROJECT', MAX_NAMES_PER_PROJECT)
@@ -241,7 +237,8 @@ class DeliveryWorkspaceService(DeliveryCompilerMixin):
         return deepcopy(items)
 
     def _default_map_path(self, map_projects: list[dict[str, Any]]) -> str | None:
-        workspace = [p for p in map_projects if p.get('category') != 'archive']
+        # Keep empty drafts visible, but never prefer one over a routable layout.
+        workspace = [p for p in map_projects if p.get('category') != 'archive' and p.get('points')]
         for item in workspace:
             if '/最终版（真的）/' in item.get('path', ''):
                 return item['path']
@@ -910,6 +907,25 @@ class DeliveryWorkspaceService(DeliveryCompilerMixin):
         except KeyError:
             raise DeliveryApiError('DRAFT_NOT_FOUND', '草稿不存在', 404) from None
 
+    def rename_draft(self, data: dict[str, Any]) -> dict[str, Any]:
+        old_name, _ = _safe_draft_name(data.get('draft_name'))
+        new_name, _ = _safe_draft_name(data.get('new_name'))
+        draft = self._read_draft(old_name)
+        if new_name != old_name:
+            if new_name in self.local_store.document_keys('delivery_drafts'):
+                raise DeliveryApiError('DRAFT_EXISTS', f'已存在同名草稿：{new_name}', 409)
+            updated = dict(draft, draft_name=new_name, saved_at=self._facade_attr('_now', _now)())
+            self.local_store.put_document('delivery_drafts', new_name, updated)
+            self.local_store.delete_document('delivery_drafts', old_name)
+        return {'renamed': True, 'old_name': old_name, 'draft_name': new_name}
+
+    def delete_draft(self, data: dict[str, Any]) -> dict[str, Any]:
+        name, _ = _safe_draft_name(data.get('draft_name'))
+        if name not in self.local_store.document_keys('delivery_drafts'):
+            raise DeliveryApiError('DRAFT_NOT_FOUND', '草稿不存在', 404)
+        self.local_store.delete_document('delivery_drafts', name)
+        return {'deleted': True, 'draft_name': name}
+
     def _restore_draft(self, raw_name: Any) -> dict[str, Any]:
         draft = self._read_draft(raw_name)
         state = draft['state']
@@ -988,7 +1004,7 @@ class DeliveryWorkspaceService(DeliveryCompilerMixin):
 
 
     def list_snapshots(self) -> list[dict[str, Any]]:
-        """Return newest-first summary list of in-memory snapshots for cross-page discovery."""
+        """Return persisted snapshots for cross-page discovery, newest first."""
         from persistence.local_store import DurableMapping
         store = self.local_store
         use_cache = isinstance(self.snapshots, DurableMapping)
@@ -1010,8 +1026,17 @@ class DeliveryWorkspaceService(DeliveryCompilerMixin):
             map_tag = ' · 已绑图' if has_map else ''
             built_at = str(prov.get('built_at') or '')
             time_tag = built_at[11:19] if len(built_at) >= 19 else ''
-            label = f"BOM快照 · {plan_sheet} · {day_text} · {task_count}单{map_tag}" + (f" ({time_tag})" if time_tag else '')
+            custom_label = str(prov.get('custom_label') or '').strip()
+            label = custom_label or (f"BOM快照 · {plan_sheet} · {day_text} · {task_count}单{map_tag}" + (f" ({time_tag})" if time_tag else ''))
+            daily = prov.get('daily_plan') or {}
+            if daily.get('plan_date') and not custom_label:
+                trains = ' / '.join(str(t) + '车' for t in daily.get('trains') or [])
+                rev_tag = f" · Rev {prov['confirmed_plan_revision']}" if prov.get('confirmed_plan_revision') else ''
+                label = f"{daily['plan_date']} · {trains}{rev_tag} · {task_count}单{map_tag} · {snapshot_id[:8]}"
             items.append({
+                'plan_id': prov.get('confirmed_plan_id'),
+                'revision': prov.get('confirmed_plan_revision'),
+                'plan_date': daily.get('plan_date'),
                 'snapshot_id': snapshot_id,
                 'problem_id': record.get('problem_id'),
                 'input_hash': record.get('input_hash'),
@@ -1039,4 +1064,32 @@ class DeliveryWorkspaceService(DeliveryCompilerMixin):
         if record is None:
             raise DeliveryApiError('SNAPSHOT_NOT_FOUND', f'快照不存在或已失效：{snapshot_id}', status=404)
         return deepcopy(record)
+
+    def rename_snapshot(self, data: dict[str, Any]) -> dict[str, Any]:
+        snapshot_id = str(data.get('snapshot_id') or '').strip()
+        label = str(data.get('label') or '').strip()
+        if not snapshot_id:
+            raise DeliveryApiError('SNAPSHOT_ID_REQUIRED', '缺少 snapshot_id')
+        if not label or len(label) > 120:
+            raise DeliveryApiError('SNAPSHOT_LABEL_INVALID', '快照名称须为 1～120 个字符')
+        record = self.snapshots.get(snapshot_id)
+        if record is None:
+            raise DeliveryApiError('SNAPSHOT_NOT_FOUND', f'快照不存在：{snapshot_id}', status=404)
+        updated = deepcopy(record)
+        prov = dict(updated.get('provenance') or {})
+        prov['custom_label'] = label
+        updated['provenance'] = prov
+        self.snapshots[snapshot_id] = updated
+        self._snapshots_summary_cache = None
+        return {'renamed': True, 'snapshot_id': snapshot_id, 'label': label}
+
+    def delete_snapshot(self, data: dict[str, Any]) -> dict[str, Any]:
+        snapshot_id = str(data.get('snapshot_id') or '').strip()
+        if not snapshot_id:
+            raise DeliveryApiError('SNAPSHOT_ID_REQUIRED', '缺少 snapshot_id')
+        if snapshot_id not in self.snapshots:
+            raise DeliveryApiError('SNAPSHOT_NOT_FOUND', f'快照不存在：{snapshot_id}', status=404)
+        del self.snapshots[snapshot_id]
+        self._snapshots_summary_cache = None
+        return {'deleted': True, 'snapshot_id': snapshot_id}
 

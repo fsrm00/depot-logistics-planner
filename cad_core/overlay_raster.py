@@ -62,7 +62,7 @@ def _encode_indexed_png(canvas: np.ndarray, palette_rgb: list[tuple[int, int, in
 
 
 def _rasterize_segments_to_png(
-    segs_by_layer: dict[str, np.ndarray],
+    segs_by_layer: dict[str, np.ndarray | list[np.ndarray]],
     *,
     ox: float,
     oy: float,
@@ -100,82 +100,86 @@ def _rasterize_segments_to_png(
 
     _SEG_CHUNK = 250_000
     for lay in layer_names:
-        all_segs = segs_by_layer[lay]
-        if all_segs.size == 0:
+        raw_entry = segs_by_layer[lay]
+        chunk_list = raw_entry if isinstance(raw_entry, list) else [raw_entry]
+        if not chunk_list:
             continue
         cidx = color_idx_by_layer[lay]
         bold = bool(_TRACK_RE.search(lay))
-        for seg_off in range(0, len(all_segs), _SEG_CHUNK):
-            segs = all_segs[seg_off:seg_off + _SEG_CHUNK]
-            if coords_already_meters:
-                x0 = segs[:, 0] * px_per_m
-                y0 = segs[:, 1] * px_per_m
-                x1 = segs[:, 2] * px_per_m
-                y1 = segs[:, 3] * px_per_m
-            else:
-                x0 = (segs[:, 0] - ox) * scale * px_per_m
-                y0 = (oy - segs[:, 1]) * scale * px_per_m
-                x1 = (segs[:, 2] - ox) * scale * px_per_m
-                y1 = (oy - segs[:, 3]) * scale * px_per_m
-
-            mask = (
-                (np.maximum(x0, x1) >= 0)
-                & (np.minimum(x0, x1) < img_w)
-                & (np.maximum(y0, y1) >= 0)
-                & (np.minimum(y0, y1) < img_h)
-            )
-            if not np.any(mask):
+        for block in chunk_list:
+            if block.size == 0:
                 continue
+            for seg_off in range(0, len(block), _SEG_CHUNK):
+                segs = block[seg_off:seg_off + _SEG_CHUNK]
+                if coords_already_meters:
+                    x0 = segs[:, 0] * px_per_m
+                    y0 = segs[:, 1] * px_per_m
+                    x1 = segs[:, 2] * px_per_m
+                    y1 = segs[:, 3] * px_per_m
+                else:
+                    x0 = (segs[:, 0] - ox) * scale * px_per_m
+                    y0 = (oy - segs[:, 1]) * scale * px_per_m
+                    x1 = (segs[:, 2] - ox) * scale * px_per_m
+                    y1 = (oy - segs[:, 3]) * scale * px_per_m
 
-            x0, y0, x1, y1 = x0[mask], y0[mask], x1[mask], y1[mask]
-            drawn_layers.add(lay)
-            total_drawn_segs += int(len(x0))
+                mask = (
+                    (np.maximum(x0, x1) >= 0)
+                    & (np.minimum(x0, x1) < img_w)
+                    & (np.maximum(y0, y1) >= 0)
+                    & (np.minimum(y0, y1) < img_h)
+                )
+                if not np.any(mask):
+                    continue
 
-            dx = np.abs(x1 - x0)
-            dy = np.abs(y1 - y0)
-            steps = np.ceil(np.maximum(dx, dy)).astype(np.int32)
-            short = steps <= 2
-            if np.any(short):
-                sx0 = np.rint(x0[short]).astype(np.int32)
-                sy0 = np.rint(y0[short]).astype(np.int32)
-                sx1 = np.rint(x1[short]).astype(np.int32)
-                sy1 = np.rint(y1[short]).astype(np.int32)
-                ok0 = (sx0 >= 0) & (sx0 < img_w) & (sy0 >= 0) & (sy0 < img_h)
-                ok1 = (sx1 >= 0) & (sx1 < img_w) & (sy1 >= 0) & (sy1 < img_h)
-                canvas[sy0[ok0], sx0[ok0]] = cidx
-                canvas[sy1[ok1], sx1[ok1]] = cidx
-                if bold:
-                    canvas[np.minimum(sy0[ok0] + 1, img_h - 1), sx0[ok0]] = cidx
-                    canvas[np.minimum(sy1[ok1] + 1, img_h - 1), sx1[ok1]] = cidx
+                x0, y0, x1, y1 = x0[mask], y0[mask], x1[mask], y1[mask]
+                drawn_layers.add(lay)
+                total_drawn_segs += int(len(x0))
 
-            long_m = ~short
-            if np.any(long_m):
-                lx0, ly0, lx1, ly1, lsteps = x0[long_m], y0[long_m], x1[long_m], y1[long_m], steps[long_m]
-                counts = lsteps + 1
-                n = len(counts)
-                start = 0
-                while start < n:
-                    end = start
-                    acc = 0
-                    while end < n and acc < 500_000:
-                        acc += int(counts[end])
-                        end += 1
-                    c_sub = counts[start:end]
-                    idx_rep = np.repeat(np.arange(start, end), c_sub)
-                    offsets = np.cumsum(c_sub) - c_sub
-                    local_i = np.arange(acc) - np.repeat(offsets, c_sub)
-                    denom = np.repeat(lsteps[start:end], c_sub)
-                    t = local_i / denom
-                    px = np.rint(lx0[idx_rep] + (lx1[idx_rep] - lx0[idx_rep]) * t).astype(np.int32)
-                    py = np.rint(ly0[idx_rep] + (ly1[idx_rep] - ly0[idx_rep]) * t).astype(np.int32)
-                    ok = (px >= 0) & (px < img_w) & (py >= 0) & (py < img_h)
-                    px_ok = px[ok]
-                    py_ok = py[ok]
-                    canvas[py_ok, px_ok] = cidx
+                dx = np.abs(x1 - x0)
+                dy = np.abs(y1 - y0)
+                steps = np.ceil(np.maximum(dx, dy)).astype(np.int32)
+                short = steps <= 2
+                if np.any(short):
+                    sx0 = np.rint(x0[short]).astype(np.int32)
+                    sy0 = np.rint(y0[short]).astype(np.int32)
+                    sx1 = np.rint(x1[short]).astype(np.int32)
+                    sy1 = np.rint(y1[short]).astype(np.int32)
+                    ok0 = (sx0 >= 0) & (sx0 < img_w) & (sy0 >= 0) & (sy0 < img_h)
+                    ok1 = (sx1 >= 0) & (sx1 < img_w) & (sy1 >= 0) & (sy1 < img_h)
+                    canvas[sy0[ok0], sx0[ok0]] = cidx
+                    canvas[sy1[ok1], sx1[ok1]] = cidx
                     if bold:
-                        canvas[np.minimum(py_ok + 1, img_h - 1), px_ok] = cidx
-                        canvas[py_ok, np.minimum(px_ok + 1, img_w - 1)] = cidx
-                    start = end
+                        canvas[np.minimum(sy0[ok0] + 1, img_h - 1), sx0[ok0]] = cidx
+                        canvas[np.minimum(sy1[ok1] + 1, img_h - 1), sx1[ok1]] = cidx
+
+                long_m = ~short
+                if np.any(long_m):
+                    lx0, ly0, lx1, ly1, lsteps = x0[long_m], y0[long_m], x1[long_m], y1[long_m], steps[long_m]
+                    counts = lsteps + 1
+                    n = len(counts)
+                    start = 0
+                    while start < n:
+                        end = start
+                        acc = 0
+                        while end < n and acc < 500_000:
+                            acc += int(counts[end])
+                            end += 1
+                        c_sub = counts[start:end]
+                        idx_rep = np.repeat(np.arange(start, end), c_sub)
+                        offsets = np.cumsum(c_sub) - c_sub
+                        local_i = np.arange(acc) - np.repeat(offsets, c_sub)
+                        denom = np.repeat(lsteps[start:end], c_sub)
+                        t = local_i / denom
+                        px = np.rint(lx0[idx_rep] + (lx1[idx_rep] - lx0[idx_rep]) * t).astype(np.int32)
+                        py = np.rint(ly0[idx_rep] + (ly1[idx_rep] - ly0[idx_rep]) * t).astype(np.int32)
+                        ok = (px >= 0) & (px < img_w) & (py >= 0) & (py < img_h)
+                        px_ok = px[ok]
+                        py_ok = py[ok]
+                        canvas[py_ok, px_ok] = cidx
+                        if bold:
+                            canvas[np.minimum(py_ok + 1, img_h - 1), px_ok] = cidx
+                            canvas[py_ok, np.minimum(px_ok + 1, img_w - 1)] = cidx
+                        start = end
 
     png_bytes = _encode_indexed_png(canvas, palette_rgb)
     return png_bytes, total_drawn_segs, drawn_layers, img_w, img_h
@@ -319,6 +323,25 @@ def _build_full_original_overlay(
                     entry['text'] = txt.strip()[:200]
                 get_pt_bucket(lay)['points'].append(entry)
 
+            coords_already_meters = True
+            pad_m = 1.0 / max(px_per_m, 1)
+
+            def emit_wcs_segs(lay: str, p0: np.ndarray, p1: np.ndarray) -> None:
+                x0 = (p0[:, 0] - ox) * scale
+                y0 = (oy - p0[:, 1]) * scale
+                x1 = (p1[:, 0] - ox) * scale
+                y1 = (oy - p1[:, 1]) * scale
+                mask = (
+                    (np.maximum(x0, x1) >= -pad_m)
+                    & (np.minimum(x0, x1) <= width + pad_m)
+                    & (np.maximum(y0, y1) >= -pad_m)
+                    & (np.minimum(y0, y1) <= height + pad_m)
+                )
+                if np.any(mask):
+                    segs_list_by_layer.setdefault(lay, []).append(
+                        np.column_stack((x0[mask], y0[mask], x1[mask], y1[mask])).astype(np.float32)
+                    )
+
             seq = 0
             for e in doc.modelspace():
                 total_input_entities += 1
@@ -345,11 +368,11 @@ def _build_full_original_overlay(
                             if evis and vis_arr.size:
                                 p0 = vis_arr[:, 0:2] @ A + b
                                 p1 = vis_arr[:, 2:4] @ A + b
-                                segs_list_by_layer.setdefault(lay, []).append(np.hstack([p0, p1]))
+                                emit_wcs_segs(lay, p0, p1)
                             if include_hidden and hid_arr.size:
                                 p0 = hid_arr[:, 0:2] @ A + b
                                 p1 = hid_arr[:, 2:4] @ A + b
-                                segs_list_by_layer.setdefault(lay, []).append(np.hstack([p0, p1]))
+                                emit_wcs_segs(lay, p0, p1)
                         for slay, px, py, txt, vis in sub_pts:
                             lay = elayer if slay == '0' else slay
                             if selected_layer_set is not None and lay not in selected_layer_set:
@@ -380,10 +403,11 @@ def _build_full_original_overlay(
                     for item in _local_dxf_prims(e, tol, include_hatch=True):
                         if item[0] == 'path':
                             arr = np.asarray(item[2], dtype=np.float64)
-                            segs_list_by_layer.setdefault(elayer, []).append(np.hstack([arr[:-1], arr[1:]]))
+                            emit_wcs_segs(elayer, arr[:-1], arr[1:])
                         else:
                             seq += 1
                             emit_pt(elayer, f'dxf-{handle}-{seq}', f'DWG {elayer} #{handle}', item[2][0], item[2][1], item[3])
+            block_seg_cache.clear()
             capture_info = dict(
                 space='Model',
                 coverage='full_original_dxf',
@@ -490,7 +514,7 @@ def _build_full_original_overlay(
                     arr = np.asarray(pts, dtype=np.float64)
                     segs_list_by_layer.setdefault(layer_name, []).append(np.hstack([arr[:-1], arr[1:]]))
 
-    segs_by_layer = {lay: np.vstack(chunks) for lay, chunks in segs_list_by_layer.items() if chunks}
+    segs_by_layer = {lay: chunks for lay, chunks in segs_list_by_layer.items() if chunks}
     png_bytes, total_drawn_segs, drawn_layers, img_w, img_h = _rasterize_segments_to_png(
         segs_by_layer,
         ox=ox,
@@ -501,6 +525,8 @@ def _build_full_original_overlay(
         px_per_m=px_per_m,
         coords_already_meters=coords_already_meters,
     )
+    segs_list_by_layer.clear()
+    segs_by_layer.clear()
 
     fitting_layers = [layer for layer in pt_buckets.values() if layer['points']]
     fitting_layers.sort(key=lambda item: (-len(item['points']), item['name']))

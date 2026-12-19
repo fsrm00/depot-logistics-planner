@@ -135,6 +135,12 @@ DEMO_BOM_ROWS = [
     ('...3', 'M_BRAKE', '制动闸片安装', 96, 'PC', '物料'),
 ]
 
+# The daily demo backlog lists the plan and its package as separate work items.
+# These links are specific to the fixed demo sheets, not a name-matching rule.
+DEMO_BACKLOG_PACKAGES = {
+    5: 'M_BATTERY', 6: 'M_GUARD', 7: 'M_AC', 8: 'M_MOTOR', 9: 'M_BRAKE',
+}
+
 
 def demo_plan_sheet() -> dict:
     cells: dict[str, Any] = {}

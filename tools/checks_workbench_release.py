@@ -296,7 +296,14 @@ def main() -> int:
 
             # Click `#tdSolve` in real browser UI to run CP-SAT & render TripSheet + Picking sheet
             assert page.locator('#tdSolve').is_enabled(), '载入有效快照后「开始求解」按钮应可用'
-            page.locator('#tdSolve').click()
+            assert '单运输任务' in page.locator('#tdConclusionHost').inner_text()
+            desired = not snap_r1['snapshot'].get('features', {}).get('consolidation', False)
+            page.locator('#tdConsolidation').set_checked(desired)
+            with page.expect_request('**/api/plant/configure_consolidation') as option:
+                page.locator('#tdSolve').click()
+            change = option.value.post_data_json
+            assert change['delivery_snapshot_id'] == snap_r1['snapshot_id'] and change['enable_consolidation'] == desired
+            assert 'snapshot' not in change and 'provenance' not in change
             page.wait_for_function(
                 '() => {'
                 '  const area = document.getElementById("tdPrintArea");'
@@ -322,6 +329,41 @@ def main() -> int:
                 assert '含估算项' in dl_csv, f'{export_btn} 导出 CSV 缺少 field_trial 估算水印'
                 assert '[object Object]' not in dl_csv
             latest_run_id = list(ws.plant.results.keys())[-1]
+            page.locator('#tdJumpSheets').click()
+            # Team-card CSS must never hide dispatch paperwork in print media.
+            page.emulate_media(media='print')
+            try:
+                assert page.locator('#tdPrintArea .td-sheet-page').first.is_visible()
+            finally:
+                page.emulate_media(media='screen')
+            page.locator('#tdCaseSelect').select_option('delivery:' + snap_decoy['snapshot_id'])
+            for selector in ('#tdSolve', '#tdExportDispatch', '#tdExportPicking', '#tdPrintSheets', '#tdGoReview'):
+                assert page.locator(selector).is_disabled(), f'更换快照后仍能对旧对象操作 {selector}'
+
+            # The transport page is already mounted when a third snapshot is published.
+            page.locator('.wb-sidebar [data-wb-nav="daily-ops"]').click()
+            page.wait_for_selector('#opsAddTrain')
+            rebuilt = _api_post(origin, token, 'delivery/daily/build-confirmed', {
+                'confirmed_plan_id': conf_r1['plan_id'], 'confirmed_plan_revision': 1,
+            })
+            assert rebuilt['ready'] and 'snapshot' not in rebuilt
+            expected = 'delivery:' + rebuilt['snapshot_id']
+            with page.expect_request('**/api/plant/load_case') as loaded:
+                page.evaluate("cid => WB.navigate('transport-dispatch', {case_id:cid})", expected)
+            assert loaded.value.post_data_json == {'case_id': expected}
+            assert page.locator('#tdCaseSelect').input_value() == expected and page.locator('#tdSolve').is_enabled()
+            assert '蓄电池单节' in page.locator('#tdMaterialsBody').inner_text()
+            page.locator('#tdPlanSource summary').click()
+            page.locator('#tdPlan').select_option(conf_decoy['plan_id'])
+            with page.expect_response('**/api/delivery/daily/build-confirmed') as response:
+                page.locator('#tdBuildPlan').click()
+            new_id = response.value.json()['snapshot_id']
+            page.wait_for_function("id => document.querySelector('#tdCaseSelect').value === id && !document.querySelector('#tdSolve').disabled",
+                                   arg='delivery:' + new_id)
+            assert '蓄电池单节' not in page.locator('#tdMaterialsBody').inner_text()
+            page.reload(wait_until='networkidle')
+            assert page.locator('#tdCaseSelect').input_value() == 'delivery:' + new_id
+            report['checks'].append('运输页二次进入、异页新建快照、已确认计划直接生成、按编号载入与刷新后保持一致')
 
             # 3b. 3-Viewport (`1440×900`, `1024×768`, `390×844`) First-Screen Unoccluded Reachability & Disabled Gate Checks
             views_and_entries = [
@@ -331,6 +373,8 @@ def main() -> int:
                 ('transport-dispatch', f"/?view=transport-dispatch&delivery_snapshot={snap_r1['snapshot_id']}", '#tdLoadCase', '#tdSolve', '#tdCancelSolve'),
                 ('foundation-config', '/?view=foundation-config&tab=library', '#fcUploadBtn', '#fcPreviewBtn', '#fcActivateBtn'),
                 ('system-admin', '/?view=system-admin', '#saRefreshAll', '#saApplyEnv', '#saRestoreBtn'),
+                ('overview', '/?view=dashboard', '#ovRefresh', '#ovToday', None),
+                ('vehicle-archive', '/?view=vehicle-archive', '#vaRefresh', '#vaSearch', None),
             ]
 
             for width, height in [(1440, 900), (1024, 768), (390, 844)]:
@@ -340,6 +384,11 @@ def main() -> int:
                     assert v_resp and v_resp.ok, f'{rel_url} HTTP {v_resp.status if v_resp else None}'
                     page.wait_for_selector(f'#view-{view_id}:not([hidden])', timeout=10000)
 
+                    if view_id == 'overview':
+                        assert not page.locator('[data-wb-nav="dashboard"]').count()
+                        assert page.locator('#dbProject').is_visible() and '/ 43 列' in page.locator('#dbProject').inner_text()
+                        assert page.locator('#ovGantt').is_visible() and page.locator('#dbTodayPanel').is_visible()
+                        assert page.locator('.wb-disclose[aria-expanded="false"]').count() == 5
                     overflow = page.evaluate('document.documentElement.scrollWidth - window.innerWidth')
                     assert overflow <= 1, f'{view_id} @ {width}x{height} 存在横向溢出 (+{overflow}px)'
 
@@ -434,8 +483,40 @@ def main() -> int:
                 timeout=10000,
             )
             assert page.locator('#tdPrintSheets').is_disabled(), '计划改排失效后「A4 打印当前单据」按钮必须锁定禁用'
-            report['checks'].append('1440×900 / 1024×768 / 390×844 六大视图首屏无遮挡、前置禁用门禁及 Rev 2 浏览器失效锁验证通过')
+            report['checks'].append('1440×900 / 1024×768 / 390×844 七大视图及旧看板入口首屏无遮挡、前置禁用门禁及 Rev 2 浏览器失效锁验证通过')
 
+            page.goto(origin + '/?view=vehicle-archive', wait_until='networkidle')
+            page.locator('#vaScopeSelect').select_option('all')
+            archive = page.locator('[data-va-act="archive"]')
+            archive.wait_for(state='visible')
+            assert archive.is_disabled() and '待回顾' in page.locator('#vaDetail').inner_text()
+            page.locator('#vaSearch').fill('查不到的车辆')
+            assert archive.count() == 0 and page.locator('#vaUploadForm').count() == 0
+            page.locator('#vaSearch').fill('06')
+            archive.wait_for(state='visible')
+            assert archive.get_attribute('data-batch-id') == act06['batch_id']
+
+            pid = conf_decoy['plan_id']
+            page.goto(origin + '/?view=review-calendar&tab=review&plan_id=' + pid, wait_until='networkidle')
+            page.locator('#rvPlanSearch').fill('不存在的计划')
+            assert not page.locator('#rvPlanList [data-plan-id]').count()
+            assert not page.locator('#rvDetail [data-act="confirm"]').count()
+            page.locator('#rvResetFilters').click()
+            page.locator(f'#rvPlanList [data-plan-id="{pid}"]').click()
+            page.locator('details[data-pkg-details] summary').first.click()
+            page.locator('[data-field="delivered_qty"]').first.fill('0.5')
+            page.locator('[data-act="delivery-all-ok"]').click()
+            assert page.locator('[data-field="delivered_qty"]').first.input_value() == '0.5'
+            assert page.locator('[data-field="status"]').first.input_value() == ''
+            assert page.locator('[data-field="status"]').nth(1).input_value() == 'delivered'
+            assert page.locator('[data-field="received_qty"]').nth(1).input_value() == '0'
+            with page.expect_response(lambda r: r.url.endswith('/api/completion/save')) as response:
+                page.locator('[data-act="save"]').click()
+            assert response.value.ok
+            saved = _api_post(origin, token, 'completion/detail', {'plan_id': pid})
+            assert saved['plan']['has_draft'] and not saved['effective_review']
+            assert saved['review']['deliveries'][0]['delivered_qty'] == '0.5'
+            report['checks'].append('打印样式、快照切换、筛选与详情一致、例外保留、送达不代签、未填全草稿通过')
             assert not report['errors'], f"浏览器控制台异常: {report['errors']}"
             browser.close()
             server.shutdown()

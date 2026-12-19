@@ -12,6 +12,7 @@ from uuid import uuid4
 from types import SimpleNamespace
 
 from services.delivery_compiler import DeliveryApiError
+from services.delivery_demo import DEMO_BACKLOG_PACKAGES, DEMO_PLAN_SHEET
 from services.delivery_workspace_service import DeliveryWorkspaceService as DeliveryWorkspace
 from delivery_input.model import ProcessRow, ScopeCell
 from delivery_input.plan_parser import parse_plan
@@ -81,6 +82,36 @@ def parse_owner_tech(owner_raw: str | None) -> dict[str, str]:
     elif unlabeled:
         techs.extend(u for u in unlabeled if u not in techs)
     return {'owner': '、'.join(owners), 'tech': '、'.join(techs)}
+
+
+def _link_demo_backlog_packages(sheet, nodes, selections, process_meta, resolutions):
+    """Keep both work items, but compile a paired demo package only once."""
+    if sheet.name != DEMO_PLAN_SHEET:
+        return
+    backlog = {s['process_id'] for s in selections if s.get('origin') == 'backlog'}
+    linked_rows = set()
+    for row, code in DEMO_BACKLOG_PACKAGES.items():
+        if f'plan:{row}' not in backlog:
+            continue
+        node = next((n for n in nodes.values() if n.code == code and n.l2_code == 'M_BRANCH_TC'), None)
+        if node is None:
+            continue
+        plan_item = process_meta[row]
+        binding = (resolutions.get(f'{sheet.name}:{row}') or resolutions.get(str(row))
+                   or resolutions.get(plan_item['process_name']))
+        if not binding:
+            resolutions[str(row)] = {'action': 'bind_bom_node', 'l2_code': node.l2_code, 'target_code': code}
+        elif not isinstance(binding, dict) or (binding.get('action'), binding.get('l2_code'), binding.get('target_code')) != (
+                'bind_bom_node', node.l2_code, code):
+            continue
+        if f'bom:{node.row}' not in backlog:
+            continue
+        package_row = 100000 + node.row
+        package_item = process_meta[package_row]
+        if all(plan_item[k] == package_item[k] for k in ('start_hour', 'end_hour', 'delivery_name')):
+            plan_item['linked_package_process_id'] = package_item['process_id']
+            linked_rows.add(package_row)
+    sheet.processes = [p for p in sheet.processes if p.row not in linked_rows]
 
 
 class DailyPlanningWorkspace:
@@ -158,6 +189,8 @@ class DailyPlanningWorkspace:
         ws = DeliveryWorkspace(self.owner.root)
         ws._local_store = self.owner.local_store
         if mode == 'builtin_demo':
+            require(self.owner.local_store.env_mode() != 'production',
+                    '正式生产库禁止载入内置演示数据，请选择已启用车辆', 'DEMO_FORBIDDEN')
             plan_path, bom_path, _ = ws._build_demo()
         else:
             real = ws._detect_real_sources()
@@ -247,7 +280,8 @@ class DailyPlanningWorkspace:
                   'plan_sheets': names, 'bom_sheet': pre['bom_sheet'],
                   'bom_sheets': pre['available_bom_sheets'], 'train_bom_profile': pre['train_bom_profile'],
                   'bom_confirmed': bool(data.get('bom_sheet')),
-                  'days': [{'index': b.index, 'label': b.label_raw} for b in sheet.day_blocks],
+                  'days': [{'index': b.index, 'number': b.label_number, 'label': b.label_raw,
+                            'date_iso': b.date_iso} for b in sheet.day_blocks],
                   'reconciliation': deepcopy(rec_sheet.get('alert_groups') or {}),
                   'reconciliation_resolutions': deepcopy(resolutions),
                   'remark_summary': {
@@ -302,6 +336,8 @@ class DailyPlanningWorkspace:
                     self.load(dict(active,slot=t['slot']))
                     src=self.sources[t['slot']]
             require(src and src['id'] == t.get('source_id'), f"{t['slot']}列数据已失效，请重新载入或恢复草稿")
+            require(src['result']['source_mode'] != 'builtin_demo' or self.owner.local_store.env_mode() != 'production',
+                    '正式生产库不能使用演示来源，请重新载入已启用车辆', 'DEMO_FORBIDDEN')
             require(train_ids[idx] == src['result']['train_id'], '车号已改变，请重新载入以核对适用BOM')
             selections = t.get('selections')
             require(isinstance(selections, list), '工序选择须为列表')
@@ -373,6 +409,8 @@ class DailyPlanningWorkspace:
                         'planned_status': 'planned', 'operation_id': catalog_item['task_id']}
                 intent.append(meta)
                 process_meta[proc.row] = meta
+            if src['result']['source_mode'] == 'builtin_demo':
+                _link_demo_backlog_packages(sheet, src['nodes'], selections, process_meta, resolutions['plan_unmapped'])
             pre = preprocess_loaded(plan, ws.bom, bom_sheet_name=ws.preprocessed['bom_sheet'],
                                     reconciliation_resolutions=resolutions)
             mapping = parse_mapping(pre['generated_mapping'])
@@ -504,10 +542,44 @@ class DailyPlanningWorkspace:
         if resolved:
             params['zone_deliveries'] = resolved
 
+    def build_confirmed(self, data):
+        """Rebuild a persisted revision without depending on the browser or another page's slots."""
+        from persistence.production_repo import ProductionData
+        from services.delivery_demo import demo_defaults
+        plan_id, revision = data.get('confirmed_plan_id'), data.get('confirmed_plan_revision')
+        require(isinstance(plan_id, str) and plan_id, '请选择已确认的生产安排')
+        state = ProductionData(self.owner.local_store).confirmed_input(plan_id, revision)
+        state['confirmed_plan_id'] = plan_id
+        state['confirmed_plan_revision'] = revision
+        if 'parameter_version_id' in data:
+            state['parameter_version_id'] = data['parameter_version_id']
+            state.pop('overlay_params', None)
+        if state.get('parameter_version_id'):
+            state.pop('overlay_params', None)
+        elif not state.get('overlay_params'):
+            state['overlay_params'] = demo_defaults()
+
+        # prepare() resolves active workbook versions by their durable binding, not by slot.
+        isolated = DailyPlanningWorkspace(self.owner)
+        for train in state['trains']:
+            source = train.get('source') or {}
+            train.setdefault('batch_id', source.get('batch_id'))
+            if source.get('source_mode') == 'builtin_demo':
+                loaded = isolated.load(dict(source, slot=train['slot'], train_id=train['train_id']))
+                train['source_id'] = loaded['source_id']
+        result = isolated.build(state)
+        if not result.get('ready'):
+            return result
+        return {'ready': True, 'snapshot_id': result['snapshot_id'], 'task_count': len(result['snapshot']['tasks']),
+                'plan_id': plan_id, 'revision': revision}
+
     def build(self, data):
         p = self.prepare(data)
         from persistence.production_repo import ProductionData
         p = ProductionData(self.owner.local_store).remaining_events(p, data.get('confirmed_plan_id'))
+        if data.get('confirmed_plan_revision') is not None:
+            require(p.get('confirmed_plan_revision') == data['confirmed_plan_revision'],
+                    '计划版本已更新，请刷新后重新生成', 'REVISION_CONFLICT', 409)
         if p['blocking_gaps']:
             return {'ready': False, 'blocked': True, 'blocking_gaps': p['blocking_gaps']}
         if not p['events']:
@@ -528,6 +600,10 @@ class DailyPlanningWorkspace:
         require(regime in ('synthetic', 'field_trial', 'field_verified'),
                 '现场参数请明确选择「现场试算（field_trial）」或「全项已核实（field_verified）」后再生成求解快照',
                 'FIELD_REGIME_REQUIRED', 400)
+        # Older synthetic presets kept routing defaults even when no map was selected.
+        binding = params.get('map_binding')
+        if regime == 'synthetic' and isinstance(binding, dict) and not str(binding.get('map_path') or '').strip():
+            params.pop('map_binding')
         params['scenario_kind'] = regime
         params['parameter_regime'] = regime
         params['use_hourly_events'] = True
@@ -544,11 +620,11 @@ class DailyPlanningWorkspace:
         builder = DeliveryWorkspace(self.owner.root)
         builder.mode, builder.sources = 'daily_manual', p['sources']
         builder._local_store = self.owner.local_store
-        builder.snapshots = self.owner.snapshots
+        # Publish once, only after the task links and confirmed revision have been attached.
         result = builder._build_prepared_snapshot(p['mapping'], p['compiled'], p['case'], [1],
                     {'hourly_material_events': p['events']}, params)
         if result.get('ready'):
-            record = self.owner.snapshots[result['snapshot_id']]
+            record = builder.snapshots[result['snapshot_id']]
             by_id = {e['event_id']: e['daily_meta'] for e in p['events']}
             for task in record['provenance']['sidecar']['tasks']:
                 meta = deepcopy(by_id[task['event_id']])
@@ -592,6 +668,8 @@ class DailyPlanningWorkspace:
             return self.load(data)
         if route == 'preview':
             return self.preview(data)
+        if route == 'build-confirmed':
+            return self.build_confirmed(data)
         if route == 'build':
             if not data.get('confirmed_plan_id'):
                 from persistence.workbook_repo import bindings as current_bindings
@@ -610,10 +688,23 @@ class DailyPlanningWorkspace:
             state = deepcopy(data['state'])
             state['draft_kind'] = 'daily_two_train_v1'
             return self.owner.save_draft({'draft_name': data.get('draft_name'), 'state': state})
+        if route == 'rename-draft':
+            return self.owner.rename_draft(data)
+        if route == 'delete-draft':
+            return self.owner.delete_draft(data)
         if route == 'restore':
             saved = self.owner._read_draft(data.get('draft_name'))
             state = deepcopy(saved['state'])
             require(state.get('draft_kind') in ('daily_two_train_v1', 'daily_multi_train_v1'), '此草稿不是当日排产计划草稿')
+            from persistence.production_repo import ProductionData
+            repo = ProductionData(self.owner.local_store)
+            confirmed = state.get('confirmed_plan')
+            if isinstance(confirmed, dict) and confirmed.get('plan_id'):
+                plan = repo.plan_status(confirmed['plan_id'])
+                require(plan and plan['status'] == 'confirmed',
+                        '草稿关联计划已回顾、撤回或删除。请从待办池选择剩余工序，原草稿已保留。', 'PLAN_INACTIVE', 409)
+                require(plan['revision'] == confirmed.get('revision'),
+                        '计划已更新，不能用旧版草稿覆盖。请核对最新计划，原草稿已保留。', 'REVISION_CONFLICT', 409)
             old = self.sources.copy()
             loaded = []
             try:
@@ -635,9 +726,10 @@ class DailyPlanningWorkspace:
                     require(all(item['sources'][k]['sha256'] == t['source']['sources'][k]['sha256'] for k in ('plan', 'bom')), '原始计划或BOM已改变，请重新载入核对，未恢复旧选择')
                     t['source_id'] = item['source_id']
                     loaded.append(item)
-                self.prepare(state)
+                prepared = self.prepare(state)
+                current = repo.confirmation_current(prepared, confirmed)
             except Exception:
                 self.sources = old
                 raise
-            return {'state': state, 'loaded': loaded, 'draft_name': saved['draft_name']}
+            return {'state': state, 'loaded': loaded, 'draft_name': saved['draft_name'], 'confirmation_current': current}
         raise DeliveryApiError('UNKNOWN_DELIVERY_ENDPOINT', '未知当日计划操作', status=404)

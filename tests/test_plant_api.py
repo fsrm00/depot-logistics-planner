@@ -52,6 +52,60 @@ class PlantApiHttpTests(unittest.TestCase):
         with urlopen(req, timeout=15) as resp:
             return resp.status, json.loads(resp.read().decode('utf-8'))
 
+    def test_empty_map_is_listed_and_reports_missing_locations(self):
+        from persistence.map_repo import save_map
+        empty = save_map(app.WORKSPACE.delivery.local_store, {
+            'project_id': '空场异常验证',
+            'layout': {'name': '空场异常验证', 'grid': {'columns': 20, 'rows': 10,
+                                                    'default_terrain_id': 'ground'},
+                       'terrain_types': [{'id': 'ground', 'kind': 'ground'}]},
+        })
+        maps = json.loads(self._get('/api/plant/maps')[1])
+        entry = next(m for m in maps['map_projects'] if m['path'] == empty['path'])
+        self.assertEqual(entry['name'], '空场异常验证 · v1')
+        self.assertEqual(entry['points'], [])
+        self.assertNotEqual(maps['default_map_path'], empty['path'])
+        token = maps['token']
+        _, loaded = self._post('/api/plant/load_case', {'case_id': 'builtin:L1-T01'}, token)
+        _, binding = self._post('/api/plant/bind_map', {
+            'problem_id': loaded['problem_id'], 'input_hash': loaded['input_hash'],
+            'map_path': empty['path'], 'routing_mode': 'strict_ground_aisle',
+        }, token)
+        self.assertFalse(binding['bound'])
+        self.assertEqual(binding['available_points'], [])
+        self.assertEqual({p['loc_id'] for p in binding['unmatched_locations']}, {'A', 'B'})
+
+    def test_run_delete_clear_and_old_orphans(self):
+        token = json.loads(self._get('/api/plant/cases')[1])['token']
+
+        def post(path, **params):
+            return self._post('/api/' + path, params, token)[1]
+
+        loaded = post('plant/load_case', case_id='builtin:L1-T01')
+        run_ids = [post('plant/solve', problem_id=loaded['problem_id'], input_hash=loaded['input_hash'],
+                        engine='greedy_baseline')['run_id'] for _ in range(3)]
+        ledger = {r['run_id']: r['id'] for r in post('runs/list')['items'] if r.get('run_id')}
+        store = app.WORKSPACE.delivery.local_store
+        # Reproduce the old partial delete without touching the independent saved copy.
+        saved = post('plant/save_replay', run_id=run_ids[0], name='独立回放')
+        for namespace in ('runs', 'run_inputs', 'run_outputs'):
+            store.delete_document(namespace, ledger[run_ids[1]])
+        post('runs/delete', id=ledger[run_ids[0]])
+        cases = {c['case_id'] for c in post('plant/cases')['cases']}
+        for run_id in run_ids[:2]:
+            self.assertNotIn('run:' + run_id, cases)
+            with self.assertRaises(HTTPError) as error:
+                post('plant/load_case', case_id='run:' + run_id)
+            self.assertEqual(json.loads(error.exception.read())['issue']['code'], 'RUN_NOT_FOUND')
+        self.assertNotIn(run_ids[0], store.document_keys('plant_results'))
+        self.assertNotIn(run_ids[0], store.document_keys('plant_run_context'))
+        self.assertIn('run:' + run_ids[2], cases)
+        self.assertEqual(post('plant/load_case', case_id='run:' + run_ids[2])['saved_result']['run_id'], run_ids[2])
+        post('runs/clear')
+        self.assertNotIn(run_ids[2], store.document_keys('plant_run_context'))
+        self.assertFalse(any(c['case_id'].startswith('run:') for c in post('plant/cases')['cases']))
+        self.assertEqual(post('plant/load_case', case_id=saved['case_id'])['saved_result']['run_id'], run_ids[0])
+
     def test_static_assets_and_capabilities(self):
         for route in ('/plant-viewer', '/plant-viewer.js', '/plant-viewer.css'):
             status, body = self._get(route)

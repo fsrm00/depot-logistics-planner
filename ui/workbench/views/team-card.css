@@ -1,0 +1,61 @@
+/* 此表随计划卡一起导出，保持自包含。 */
+.team-card, .team-card * { box-sizing: border-box; }
+.team-card {
+  container-type: inline-size;
+  margin: 0 auto; max-width: 1160px; padding: 20px 24px 16px;
+  background: #fff; color: #17273e; border: 1px solid #d3dfe9;
+  border-top: 5px solid #1b456c; border-radius: 10px;
+  font: 14px/1.55 "Microsoft YaHei", "PingFang SC", sans-serif; overflow-wrap: anywhere;
+}
+.team-card-head, .team-card-train h4, .team-card-packs {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px;
+}
+.team-card-head { justify-content: space-between; }
+.team-card-head h3 { margin: 0; font-size: 23px; color: #0f3256; letter-spacing: .03em; }
+.team-card-head p { margin: 2px 0 0; color: #4a6177; font-size: 13px; }
+.team-card-env {
+  background: #fff2d8; color: #7c4407; border-radius: 6px; padding: 5px 10px;
+  font-size: 12px; font-weight: 700;
+}
+.team-card-env.is-production { background: #e0f6ec; color: #0a654a; }
+.team-card-env.is-trial { background: #e5eefe; color: #164789; }
+.team-card-summary, .team-card-warn {
+  margin: 14px 0 0; padding: 10px 14px; border-radius: 4px;
+  background: #edf5fc; color: #173f64; line-height: 1.8;
+}
+.team-card-warn { margin-top: 6px; background: #fff2d8; color: #7c4407; }
+.team-card-train h4 { margin: 18px 0 8px; break-after: avoid; }
+.team-card-train h4 strong { padding: 2px 10px; background: #1b456c; color: #fff; border-radius: 5px; font-size: 16px; }
+.team-card-train h4 span { color: #3d5971; font-weight: 500; }
+.team-card-train h4 b { margin-left: auto; color: #1b456c; font-size: 13px; }
+.team-card table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.team-card th, .team-card td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #dae4ee; }
+.team-card th { color: #435d77; background: #e9eff5; }
+.team-card th:first-child, .team-card th:nth-child(n+4) { width: 14%; }
+.team-card th:nth-child(3) { width: 18%; }
+.team-card tr { break-inside: avoid; }
+.team-card tbody tr:nth-child(even) { background: #f7f9fc; }
+.team-card td:nth-child(2) { font-weight: 700; }
+.team-card td:first-child { font-weight: 700; color: #165c99; }
+.team-card-packs { margin-top: 10px; font-size: 13px; color: #476076; align-items: baseline; }
+.team-card-packs strong { color: #11584e; }
+.team-card-packs ul { display: flex; flex-wrap: wrap; flex: 1 1 200px; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.team-card-packs li { padding: 3px 9px; border: 1px solid #c4e4db; border-radius: 5px; background: #eef9f6; color: #124f46; break-inside: avoid; }
+.team-card-packs li span { margin-left: 8px; color: #367366; white-space: nowrap; }
+.team-card-foot { margin-top: 16px; padding-top: 10px; border-top: 1px solid #d3dfe9; font-size: 12px; color: #52697c; }
+@container (max-width: 580px) {
+  .team-card-head h3 { font-size: 18px; }
+  .team-card-summary { padding: 8px; font-size: 13px; }
+  .team-card table, .team-card tbody { display: block; }
+  .team-card thead { display: none; }
+  .team-card tr { display: grid; grid-template-columns: auto 1fr; border-top: 1px solid #dae4ee; padding: 6px 0; }
+  .team-card td { padding: 2px 5px; border: 0; }
+  .team-card td:nth-child(3) { grid-column: 1; grid-row: 2 / span 2; }
+  .team-card td:nth-child(4)::before { content: "负责人　"; color: #52697c; }
+  .team-card td:nth-child(5)::before { content: "技　术　"; color: #52697c; }
+}
+@media print {
+  .team-card { container-type: normal; border: 0; padding: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .team-card th, .team-card td { padding: 4px 6px; font-size: 12px; }
+  .team-card-head, .team-card-summary { break-after: avoid; }
+}

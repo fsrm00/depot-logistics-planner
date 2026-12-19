@@ -179,10 +179,20 @@
 
   WB.clockToSec = WB.hhmmToSec;
 
+  const beijingTime = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+
   WB.dateText = function (isoText) {
     const raw = String(isoText || '').trim();
     if (!raw) return '—';
-    return raw.replace('T', ' ').replace(/\.\d+/, '').replace(/Z$/, '').slice(0, 19);
+    // Only instants carry an offset. Calendar dates and local wall times stay unchanged.
+    if (/[T ]\d\d:\d\d.*(?:Z|[+-]\d\d:?\d\d)$/i.test(raw)) {
+      const instant = new Date(raw);
+      if (Number.isFinite(instant.getTime())) return beijingTime.format(instant);
+    }
+    return raw.replace('T', ' ').slice(0, 19);
   };
 
   /* 结构化格式化任意 BOM 物料条目，彻底杜绝 [object Object] */
@@ -255,6 +265,11 @@
     err.code = code;
     err.details = (issue && issue.details) || (payload && payload.details) || null;
     err.payload = payload;
+    if (code === 'RESTART_REQUIRED') WB.emit('restart-required');
+    if (status === 403 && (code === 'SESSION_EXPIRED' || msg === '无效的本机会话')) {
+      err.message = '本机会话已失效，请刷新页面后重试。';
+      WB.emit('session-expired');
+    }
     return err;
   }
 
@@ -279,6 +294,7 @@
       payload = {};
     }
     if (!res.ok) throw buildError(res.status, payload, clean);
+    if (payload && payload.restart_required) WB.emit('restart-required');
     if (payload && typeof payload.token === 'string' && payload.token) {
       WB.state.token = payload.token;
     }
@@ -332,6 +348,7 @@
       payload = {};
     }
     if (!res.ok) throw buildError(res.status, payload, clean);
+    if (payload && payload.restart_required) WB.emit('restart-required');
     return payload;
   };
 

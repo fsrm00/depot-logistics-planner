@@ -5,6 +5,19 @@
   const _bootParams = new URLSearchParams(window.location.search);
   if (_bootParams.get('replay_only') === '1' && document.body) {
     document.body.classList.add('pv-replay-only');
+    const panel = $('mapReplayPanel');
+    const bar = document.querySelector('.replay-bar');
+    bar.append($('clockLabel'));
+    panel.prepend(bar);
+    panel.append(panel.querySelector('.map-layers-bar'), panel.querySelector('.map-legend'));
+    $('mapEmptyOverlay').textContent = '当前方案未绑定地图，可查看下方时间线和动作明细。';
+    if (window.frameElement) {
+      const layout = document.querySelector('main.layout');
+      new ResizeObserver(() => {
+        const height = Math.ceil(layout.getBoundingClientRect().height);
+        if (height && window.frameElement) window.frameElement.style.height = height + 'px';
+      }).observe(layout);
+    }
   }
 
   let editorToken = '';
@@ -793,6 +806,12 @@
         <td>${Number(a.distance_m || 0).toFixed(1)}</td>
       </tr>
     `).join('');
+    if (document.body.classList.contains('pv-replay-only')) {
+      const headers = tbody.closest('table').tHead.rows[0].cells;
+      for (const row of tbody.rows) {
+        for (const cell of row.cells) cell.dataset.label = headers[cell.cellIndex].textContent;
+      }
+    }
   }
 
   function renderGantt() {
@@ -1393,15 +1412,16 @@
     }
     if (currentTime >= maxTime) currentTime = 0;
     $('playBtn').textContent = '⏸ 暂停';
-    const dt = Math.max(0.5, maxTime / 40);
+    const tickMs = 60;
     playTimer = setInterval(() => {
+      const dt = maxTime * tickMs / (1000 * Number($('playDuration').value));
       if (currentTime + dt >= maxTime) {
         renderAtTime(maxTime);
         stopReplay();
       } else {
         renderAtTime(currentTime + dt);
       }
-    }, 120);
+    }, tickMs);
   });
 
   $('actionTableBody').addEventListener('click', (ev) => {
@@ -1482,6 +1502,7 @@
   const canvasEl = $('plantMapCanvas');
   canvasEl.addEventListener('wheel', (ev) => {
     if (!loadedMapContext) return;
+    if (document.body.classList.contains('pv-replay-only') && !ev.ctrlKey) return;
     ev.preventDefault();
     const rect = canvasEl.getBoundingClientRect();
     const cx = ev.clientX - rect.left;

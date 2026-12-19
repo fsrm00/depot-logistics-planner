@@ -67,12 +67,20 @@ class DeliveryWorkspace(DeliveryWorkspaceService):
             return self.filter_day(data)
         if route == 'save-draft':
             return self.save_draft(data)
+        if route == 'rename-draft':
+            return self.rename_draft(data)
+        if route == 'delete-draft':
+            return self.delete_draft(data)
         if route == 'build-snapshot':
             return self.build_snapshot(data)
         if route == 'map-route':
             return self.map_route(data)
         if route == 'snapshot':
             return self.get_snapshot(data.get('snapshot_id'))
+        if route == 'rename-snapshot':
+            return self.rename_snapshot(data)
+        if route == 'delete-snapshot':
+            return self.delete_snapshot(data)
         if route == 'snapshots':
             return {'version': VERSION, 'snapshots': self.list_snapshots()}
         if route == 'pick-file':

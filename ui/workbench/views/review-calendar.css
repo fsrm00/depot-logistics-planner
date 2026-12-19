@@ -1,0 +1,56 @@
+/* Leave room for the fixed navigation and transient feedback when focusing actions. */
+#rvDetail .rv-actions,
+#rvDetail button,
+#rvDetail :is(input, select, textarea, summary) {
+  scroll-margin-top: calc(var(--wb-actual-topbar-h, var(--wb-topbar-h, 64px)) + 16px);
+}
+
+@media (max-width: 768px) {
+  #rvReviewPanel {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+  #rvDetail .rv-actions,
+  #rvDetail button,
+  #rvDetail :is(input, select, textarea, summary) {
+    scroll-margin-bottom: calc(144px + env(safe-area-inset-bottom, 0px));
+  }
+  #rvDetail .rv-actions .wb-btn,
+  #rvJumpActions {
+    min-height: 40px;
+  }
+  #rvDetail .ops-source-row > label {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+#rvTogglePlans { display: none; }
+#rvDateError { color: #b42318; font-size: 12px; }
+.rv-date-range [aria-invalid="true"] { border-color: #b42318; }
+#rvDetail { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; }
+#rvDetail .ops-table-region { max-height: none; }
+.rv-pkg-card, .rv-pkg-details, .rv-car-status { min-width: 0; }
+@media (max-width: 900px) {
+  #rvReviewPanel.has-plan #rvTogglePlans { display: block; margin-bottom: 8px; }
+  #rvTogglePlans[aria-expanded=false] + .rv-layout #rvPlanPanel { display: none; }
+  #rvReviewPanel:not(.has-plan) #rvPlanPanel { display: block; }
+  .rv-header h2, .rv-header p { display: none; }
+  .rv-header { padding-block: 6px; }
+  .rv-actions { gap: 6px; }
+}
+@container (max-width: 745px) {
+  #rvDetail .rv-table, #rvDetail .rv-table tbody, #rvDetail .rv-table td {
+    display: block; width: 100%; min-width: 0;
+  }
+  .rv-table thead { display: none; }
+  .rv-table tr { display: grid; padding: 8px; gap: 6px; }
+  .rv-table tr + tr { border-top: 1px solid var(--wb-border); }
+  #rvDetail .rv-table td { border: none; padding: 2px; }
+  .rv-table tr[data-allocation] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rv-table tr[data-allocation] :is(td:first-child,td:nth-child(2),td:last-child) { grid-column: 1 / -1; }
+  .rv-table td[data-label]::before { content: attr(data-label); color: var(--wb-text-secondary); margin-right: 6px; }
+  #rvDetail .rv-qty, #rvDetail .rv-table select.wb-select { display: block; width: 100%; min-height: 36px; margin-top: 3px; }
+  .rv-car-status label { flex: 1 1 105px; }
+  .rv-car-status select { width: auto; min-height: 34px; flex: 1; }
+  .rv-table td .wb-inline-actions { flex-wrap: wrap; }
+}

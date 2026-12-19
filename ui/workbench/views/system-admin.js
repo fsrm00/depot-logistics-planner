@@ -43,8 +43,8 @@
 
   const S = {
     status: null,
+    archive: { active_batches: [], archived_batches: [], total_records: 0 },
     busy: false,
-    runsLoaded: false,
   };
 
   function esc(value) {
@@ -156,6 +156,12 @@
     renderBackups(backups);
   }
 
+  function updateRestoreButton() {
+    const btn = $('saRestoreBtn');
+    btn.disabled = !$('saBackupSelect').value || Boolean(WB.state.restartRequired);
+    btn.title = btn.disabled ? '请先选择要恢复的备份文件' : '核对所选备份后恢复数据库';
+  }
+
   function renderBackups(backups) {
     const list = $('saBackupList');
     const select = $('saBackupSelect');
@@ -163,20 +169,22 @@
     if (!backups.length) {
       list.innerHTML = '<p class="fc-hint">暂无数据库备份。可点击上方「立即创建数据库备份」生成第一份。</p>';
       select.innerHTML = '<option value="">暂无可恢复的备份</option>';
-      $('saRestoreBtn').disabled = true;
+      updateRestoreButton();
       return;
     }
     list.innerHTML = backups.map(function (item) {
       return '<div class="fc-backup-row"><span class="fc-backup-name">' + esc(item.name) + '</span>'
-        + '<span class="fc-backup-meta">' + esc(WB.dateText(item.created_at)) + '</span></div>';
+        + '<span class="wb-inline-actions"><span class="fc-backup-meta">' + esc(WB.dateText(item.created_at)) + ' · ' + bytesText(item.size_bytes) + '</span>'
+        + '<button class="wb-btn wb-btn-sm" type="button" data-bk-act="rename" data-bk-name="' + esc(item.name) + '">重命名</button>'
+        + '<button class="wb-btn wb-btn-sm wb-btn-danger" type="button" data-bk-act="delete" data-bk-name="' + esc(item.name) + '">删除</button></span></div>';
     }).join('');
     const current = select.value;
     select.innerHTML = '<option value="">请选择要恢复的备份文件</option>'
       + backups.map(function (item) {
-        return '<option value="' + esc(item.name) + '">' + esc(item.name) + '</option>';
+        return '<option value="' + esc(item.name) + '">' + esc(item.name) + ' · ' + bytesText(item.size_bytes) + '</option>';
       }).join('');
     select.value = backups.some(function (item) { return item.name === current; }) ? current : '';
-    $('saRestoreBtn').disabled = !select.value;
+    updateRestoreButton();
   }
 
   async function refreshStatus(quiet, force) {
@@ -305,11 +313,193 @@
     try {
       setNote('正在校验并恢复备份，请勿关闭页面…', '');
       const result = await WB.post('data/restore', { name: name, confirmed: true });
+      if (result.restart_required) return;
       await refreshStatus(true);
       setNote('备份已恢复，请关闭并重新启动本地服务后继续使用。重启前其余业务操作不可用。', 'is-warn');
       WB.toast('备份已恢复：请重启本地服务后生效', result && result.restart_required ? 'warn' : 'ok', 8000);
     } catch (error) {
       failure(error, '从备份恢复');
+    }
+  }
+
+  async function renameBackup(name) {
+    if (!name) return;
+    const nextName = await WB.promptDialog({
+      title: '重命名数据库备份',
+      message: '为备份包设置更易辨识的名称（自动保留 .zip 后缀）。',
+      label: '新备份文件名',
+      value: name,
+      placeholder: '例如：上线前基线备份.zip',
+      maxLength: 100,
+    });
+    if (!nextName || nextName === name) return;
+    try {
+      const res = await WB.post('data/rename-backup', { name: name, new_name: nextName });
+      await refreshStatus(true, true);
+      setNote('已将备份重命名为：' + (res && res.name ? res.name : nextName) + '。', 'is-ok');
+      WB.toast('备份文件已重命名', 'ok');
+    } catch (error) {
+      failure(error, '重命名备份');
+    }
+  }
+
+  async function deleteBackup(name) {
+    if (!name) return;
+    const confirmed = await WB.confirmDialog({
+      title: '删除数据库备份？',
+      message: '确认永久删除备份文件「' + name + '」？\n删除后无法通过该备份回滚数据，当前运行中的数据库不受影响。',
+      confirmText: '确认删除备份',
+      cancelText: '返回保留',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await WB.post('data/delete-backup', { name: name });
+      await refreshStatus(true, true);
+      setNote('已删除备份文件：' + name + '。', 'is-ok');
+      WB.toast('备份文件已删除', 'ok');
+    } catch (error) {
+      failure(error, '删除备份');
+    }
+  }
+
+  async function deleteRun(id, runId) {
+    if (!id) return;
+    const confirmed = await WB.confirmDialog({
+      title: '删除该条求解运行记录？',
+      message: '确认删除运行「' + (runId || id) + '」及其输入输出缓存？不影响业务排产与实绩台账。',
+      confirmText: '确认删除',
+      cancelText: '返回保留',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await WB.post('runs/delete', { id: id });
+      await loadRuns();
+      WB.toast('运行记录已删除', 'ok');
+    } catch (error) {
+      failure(error, '删除运行记录');
+    }
+  }
+
+  async function clearRuns() {
+    const confirmed = await WB.confirmDialog({
+      title: '清理全部已结束的求解运行记录？',
+      message: '将清理所有已结束（已完成/失败/已取消/已中断）的历史运行记录以释放数据库空间，正在运行的任务不受影响。',
+      confirmText: '确认清理',
+      cancelText: '返回保留',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      const res = await WB.post('runs/clear', {});
+      await loadRuns();
+      WB.toast('已清理 ' + Number(res && res.removed || 0) + ' 条已结束运行记录', 'ok');
+    } catch (error) {
+      failure(error, '清理运行记录');
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 完工交付车辆归档与查看                                               */
+  /* ------------------------------------------------------------------ */
+  function renderVehicleArchive() {
+    const activeHost = $('saActiveBatches');
+    const archivedHost = $('saArchivedBatches');
+    const summary = $('saVehicleArchiveSummary');
+    if (!activeHost || !archivedHost) return;
+    const active = S.archive.active_batches || [];
+    const archived = S.archive.archived_batches || [];
+    if (summary) {
+      summary.textContent = '在修/活跃 ' + active.length + ' 列 · 已归档交付 ' + archived.length + ' 列 · 已关联记录单 ' + Number(S.archive.total_records || 0) + ' 份';
+    }
+    if (!active.length) {
+      activeHost.innerHTML = '<p class="fc-hint">当前没有活跃在修车辆批次。</p>';
+    } else {
+      activeHost.innerHTML = '<div class="wb-table-wrap"><table class="wb-table fc-table"><thead><tr><th>车号 / 检修批次</th><th>进度</th><th>周期</th><th>操作</th></tr></thead><tbody>' +
+        active.map(function (b) {
+          const pct = b.percent === null || b.percent === undefined ? '待核对' : (b.percent + '%');
+          const statusCls = b.can_archive ? 'is-ok' : 'is-warn';
+          const statusLabel = b.can_archive ? '已完工可归档' : (b.archive_block_reason || '在修中');
+          const disabledReason = b.can_archive ? '将该车辆批次归档为已完成交付' : statusLabel;
+          return '<tr><td><strong>' + esc(b.train_id) + ' 车</strong><div class="ops-proc-sub">' + esc(b.batch_label || b.batch_id) + '</div></td>' +
+            '<td><span class="wb-badge ' + statusCls + '">' + esc(statusLabel) + '</span><div class="ops-proc-sub">' + esc(pct) + '（' + esc(b.completed) + '/' + esc(b.total) + '）</div></td>' +
+            '<td>' + esc(b.start_date ? (b.start_date + ' ~ ' + (b.end_date || b.start_date)) : '尚无排产') + '</td>' +
+            '<td><div class="wb-inline-actions">' +
+            '<button type="button" class="wb-btn wb-btn-sm wb-btn-primary" data-arch-act="archive" data-batch-id="' + esc(b.batch_id) + '"' + (b.can_archive ? '' : ' disabled') + ' title="' + esc(disabledReason) + '">归档交付</button>' +
+            '<button type="button" class="wb-btn wb-btn-sm wb-btn-ghost" data-arch-act="view" data-batch-id="' + esc(b.batch_id) + '">查看明细</button>' +
+            '</div></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    if (!archived.length) {
+      archivedHost.innerHTML = '<p class="fc-hint">尚无已归档交付的车辆。完成交付后点击上方「归档交付」，即可在独立完工归档页集中查看并上传记录单。</p>';
+    } else {
+      archivedHost.innerHTML = '<div class="wb-table-wrap"><table class="wb-table fc-table"><thead><tr><th>已归档车辆 / 批次</th><th>交付日期</th><th>完工情况</th><th>记录单</th><th>操作</th></tr></thead><tbody>' +
+        archived.map(function (b) {
+          const pct = b.percent === null || b.percent === undefined ? '—' : (b.percent + '%');
+          return '<tr><td><strong>' + esc(b.train_id) + ' 车</strong> <span class="wb-badge is-ok">已归档</span><div class="ops-proc-sub">' + esc(b.batch_label || b.batch_id) + '</div></td>' +
+            '<td>' + esc(b.delivered_date || '—') + '</td>' +
+            '<td>' + esc(pct) + '（' + esc(b.completed) + '/' + esc(b.total) + '）</td>' +
+            '<td>' + esc(b.record_count || 0) + ' 份</td>' +
+            '<td><div class="wb-inline-actions">' +
+            '<button type="button" class="wb-btn wb-btn-sm" data-arch-act="view" data-batch-id="' + esc(b.batch_id) + '">查看完工记录</button>' +
+            '<button type="button" class="wb-btn wb-btn-sm wb-btn-ghost" data-arch-act="unarchive" data-batch-id="' + esc(b.batch_id) + '">取消归档</button>' +
+            '</div></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+  }
+
+  async function refreshVehicleArchive() {
+    try {
+      const data = await WB.post('archive/list', {});
+      S.archive = data || { active_batches: [], archived_batches: [], total_records: 0 };
+      renderVehicleArchive();
+    } catch (error) {
+      if ($('saActiveBatches')) $('saActiveBatches').innerHTML = '<p class="fc-hint is-error">读取车辆归档清单失败：' + esc(error.message) + '</p>';
+    }
+  }
+
+  async function archiveVehicleBatch(batchId) {
+    const batch = (S.archive.active_batches || []).find(function (b) { return b.batch_id === batchId; });
+    if (!batch) return;
+    const todayStr = (WB.state && WB.state.date) || new Date().toISOString().slice(0, 10);
+    const values = await WB.promptDialog({
+      title: '归档交付 · ' + batch.train_id + ' 车 · ' + (batch.batch_label || batchId),
+      message: '归档后该批次将移出日常待办池，可在「完工交付归档」页面单独查看完整完工记录并上传关联记录单。',
+      fields: [
+        { name: 'delivered_date', label: '交付归档日期', type: 'date', value: batch.completed_date || todayStr, required: true },
+        { name: 'note', label: '交付说明 / 备注', value: '', placeholder: '例如：架修完工验收交付，资料齐全', required: false, maxLength: 300 },
+      ],
+      confirmText: '确认归档',
+    });
+    if (!values) return;
+    try {
+      await WB.post('archive/archive-batch', { batch_id: batchId, delivered_date: values.delivered_date, note: values.note || '' });
+      WB.toast(batch.train_id + ' 车已归档交付', 'ok');
+      await refreshVehicleArchive();
+      WB.emit('archive-changed', { batch_id: batchId });
+    } catch (error) {
+      failure(error, '车辆归档');
+    }
+  }
+
+  async function unarchiveVehicleBatch(batchId) {
+    const batch = (S.archive.archived_batches || []).find(function (b) { return b.batch_id === batchId; });
+    if (!batch) return;
+    const ok = await WB.confirmDialog({
+      title: '恢复为活跃在修批次？',
+      message: '确认将 ' + batch.train_id + ' 车（' + (batch.batch_label || '') + '）取消归档并恢复为活跃状态？已上传的记录单会继续保留。',
+      confirmText: '确认恢复',
+      cancelText: '返回保留',
+    });
+    if (!ok) return;
+    try {
+      await WB.post('archive/unarchive-batch', { batch_id: batchId, reason: '用户取消归档' });
+      WB.toast(batch.train_id + ' 车已恢复为活跃状态', 'ok');
+      await refreshVehicleArchive();
+      WB.emit('archive-changed', { batch_id: batchId });
+    } catch (error) {
+      failure(error, '取消归档');
     }
   }
 
@@ -320,31 +510,34 @@
     const host = $('saRunsHost');
     if (!host) return;
     const list = Array.isArray(items) ? items.slice(0, 30) : [];
+    const clearBtn = $('saClearRunsBtn');
+    if (clearBtn) clearBtn.disabled = !list.some(function (it) { return String(it.status || '').toLowerCase() !== 'running'; });
     if (!list.length) {
       host.innerHTML = '<p class="fc-hint">暂无历史求解运行记录。完成一次排产或基准验证后，这里会列出运行结果摘要。</p>';
       $('saRunsNote').textContent = '尚无记录';
       return;
     }
     host.innerHTML = '<div class="wb-table-wrap fc-runs-scroll"><table class="wb-table fc-table fc-run-table">'
-      + '<thead><tr><th>运行类别</th><th>状态</th><th>开始时间</th><th>结束时间</th><th>说明</th></tr></thead><tbody>'
+      + '<thead><tr><th>运行类别</th><th>状态</th><th>开始时间（北京）</th><th>结束时间（北京）</th><th>说明</th><th>操作</th></tr></thead><tbody>'
       + list.map(function (item) {
-        const note = item.error ? String(item.error) : (item.run_id ? '运行编号 ' + String(item.run_id).slice(0, 8) : '—');
+        const note = item.error ? String(item.error) : (item.run_id ? '运行编号 ' + String(item.run_id) : '—');
+        const isRunning = String(item.status || '').toLowerCase() === 'running';
         return '<tr><td data-label="运行类别">' + esc(runKindLabel(item.kind)) + '</td>'
           + '<td data-label="状态"><span class="wb-badge ' + statusClass(item.status) + '">'
           + esc(runStatusLabel(item.status)) + '</span></td>'
           + '<td data-label="开始时间">' + esc(WB.dateText(item.created_at)) + '</td>'
           + '<td data-label="结束时间">' + esc(item.ended_at ? WB.dateText(item.ended_at) : '运行中') + '</td>'
-          + '<td data-label="说明">' + esc(note) + '</td></tr>';
+          + '<td data-label="说明">' + esc(note) + '</td>'
+          + '<td data-label="操作"><button class="wb-btn wb-btn-sm wb-btn-danger" type="button" data-run-act="delete" data-run-key="' + esc(item.run_id || '') + '" data-run-id="' + esc(item.id || '') + '"'
+          + (isRunning ? ' disabled title="运行中的求解记录不可删除"' : '') + '>删除</button></td></tr>';
       }).join('') + '</tbody></table></div>';
     $('saRunsNote').textContent = '共 ' + (Array.isArray(items) ? items.length : 0) + ' 条记录，显示最近 ' + list.length + ' 条。';
   }
 
   async function loadRuns() {
-    if (S.runsLoaded) return;
     $('saRunsHost').innerHTML = '<p class="fc-hint">正在读取历史求解运行记录…</p>';
     try {
       const result = await WB.post('runs/list', {});
-      S.runsLoaded = true;
       renderRuns(result && result.items);
     } catch (error) {
       $('saRunsHost').innerHTML = '<p class="fc-hint is-error">读取运行记录失败：' + esc(error && error.message ? error.message : String(error)) + '</p>';
@@ -387,7 +580,7 @@
       + '<p class="fc-hint" id="saAutoBackupNote">自动备份策略：每周自动热备份（保留最近 8 周，手动备份永久保留）。</p>'
       + '<p class="fc-hint">清理缓存只删除可重建的解析与路线缓存，不影响排产、地图与实绩台账。</p>'
       + '<div id="saMigrateIssues" class="wb-alert is-warn" hidden></div>'
-      + '<div class="fc-admin-backups"><h4 class="wb-card-title">已有数据库备份</h4>'
+      + '<div class="fc-admin-backups"><h4 class="wb-card-title">已有数据库备份（北京时间）</h4>'
       + '<div id="saBackupList"></div>'
       + '<div class="wb-row" style="margin-top:8px"><div class="wb-field" style="flex:1 1 260px">'
       + '<label for="saBackupSelect">选择要恢复的备份文件</label>'
@@ -395,13 +588,28 @@
       + '<button class="wb-btn wb-btn-danger" type="button" id="saRestoreBtn" disabled>从备份恢复</button></div>'
       + '<p class="fc-hint">恢复会覆盖当前数据库；确认前系统会自动保留当前数据库备份。</p></div>'
       + '</div>'
+      + '<div class="wb-card"><div class="wb-card-header"><div>'
+      + '<h3 class="wb-card-title">三、完成交付车辆归档与查看</h3>'
+      + '<p class="wb-card-subtitle">完成交付的车辆可在此归档；归档后移出待办池，并可在「完工交付归档」独立页面查看完工记录与上传关联记录单。</p>'
+      + '</div><div class="wb-inline-actions"><button class="wb-btn wb-btn-sm" type="button" id="saRefreshArchive">刷新车辆</button>'
+      + '<button class="wb-btn wb-btn-sm wb-btn-primary" type="button" id="saOpenArchivePage">打开完工归档查看页</button></div></div>'
+      + '<p class="fc-hint" id="saVehicleArchiveSummary" style="margin-top:0">正在读取车辆批次…</p>'
+      + '<h4 class="wb-card-title" style="margin:10px 0 6px">可归档 / 在修车辆</h4>'
+      + '<div id="saActiveBatches"></div>'
+      + '<h4 class="wb-card-title" style="margin:14px 0 6px">已归档交付车辆</h4>'
+      + '<div id="saArchivedBatches"></div>'
+      + '</div>'
       + '<div class="wb-card"><details class="fc-json" id="saRunsDetails"><summary>算法基准验证记录（默认折叠，展开查看历史求解运行）</summary>'
-      + '<p class="fc-hint" id="saRunsNote">展开后自动读取。</p>'
+      + '<div class="wb-row" style="justify-content:space-between;align-items:center;margin:8px 0"><p class="fc-hint" id="saRunsNote" style="margin:0">展开后自动读取。</p>'
+      + '<button class="wb-btn wb-btn-sm wb-btn-danger" type="button" id="saClearRunsBtn" disabled>清理已结束记录</button></div>'
       + '<div id="saRunsHost"></div></details></div>';
   }
 
   function bind() {
-    $('saRefreshAll').addEventListener('click', function () { refreshStatus(false); });
+    $('saRefreshAll').addEventListener('click', function () {
+      refreshStatus(false);
+      if ($('saRunsDetails').open) loadRuns();
+    });
     $('saApplyEnv').addEventListener('click', applyEnvMode);
     $('saEnvMode').addEventListener('change', function () {
       const mode = $('saEnvMode').value;
@@ -412,7 +620,34 @@
     $('saMigrateBtn').addEventListener('click', migrateArchives);
     $('saRestoreBtn').addEventListener('click', restoreBackup);
     $('saBackupSelect').addEventListener('change', function () {
-      $('saRestoreBtn').disabled = !$('saBackupSelect').value;
+      updateRestoreButton();
+    });
+    $('saBackupList').addEventListener('click', function (event) {
+      const btn = event.target.closest('[data-bk-act]');
+      if (!btn) return;
+      const act = btn.getAttribute('data-bk-act');
+      const name = btn.getAttribute('data-bk-name');
+      if (act === 'rename') renameBackup(name);
+      else if (act === 'delete') deleteBackup(name);
+    });
+    $('saClearRunsBtn').addEventListener('click', clearRuns);
+    $('saRefreshArchive').addEventListener('click', refreshVehicleArchive);
+    $('saOpenArchivePage').addEventListener('click', function () { WB.navigate('vehicle-archive', {}); });
+    function onArchiveTableClick(event) {
+      const btn = event.target.closest('[data-arch-act]');
+      if (!btn) return;
+      const act = btn.getAttribute('data-arch-act');
+      const batchId = btn.getAttribute('data-batch-id');
+      if (act === 'archive') archiveVehicleBatch(batchId);
+      else if (act === 'unarchive') unarchiveVehicleBatch(batchId);
+      else if (act === 'view') WB.navigate('vehicle-archive', { batch_id: batchId });
+    }
+    $('saActiveBatches').addEventListener('click', onArchiveTableClick);
+    $('saArchivedBatches').addEventListener('click', onArchiveTableClick);
+    $('saRunsHost').addEventListener('click', function (event) {
+      const btn = event.target.closest('[data-run-act="delete"]');
+      if (!btn) return;
+      deleteRun(btn.dataset.runId, btn.dataset.runKey);
     });
     $('saRunsDetails').addEventListener('toggle', function () {
       if ($('saRunsDetails').open) loadRuns();
@@ -431,7 +666,7 @@
     },
     onShow: async function () {
       await WB.ready;
-      await refreshStatus(true);
+      await Promise.all([refreshStatus(true), refreshVehicleArchive(), $('saRunsDetails').open && loadRuns()]);
     },
   });
 })();

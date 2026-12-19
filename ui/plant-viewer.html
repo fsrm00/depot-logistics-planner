@@ -170,6 +170,11 @@
         <button id="stepBackBtn" type="button" disabled>⏮ 上一步</button>
         <button id="stepFwdBtn" type="button" disabled>⏭ 下一步</button>
         <button id="resetBtn" type="button" disabled>↺ 重置</button>
+        <select id="playDuration" aria-label="完整回放用时" title="仅调整播放速度，不影响实际运输时间">
+          <option value="5">5 秒快览</option>
+          <option value="20" selected>20 秒回放</option>
+          <option value="60">60 秒慢放</option>
+        </select>
         <input id="timeSlider" type="range" min="0" max="100" step="0.5" value="0" disabled aria-label="回放时间滑块">
       </div>
       <p id="replayHint" class="hint">前置条件：完成求解并获得合法动作账本后，可拖动时间轴或点击播放查看各时刻车辆与工装状态。</p>

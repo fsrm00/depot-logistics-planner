@@ -201,7 +201,31 @@ CREATE TABLE IF NOT EXISTS documents(namespace TEXT NOT NULL,id TEXT NOT NULL,re
  hash TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(namespace,id));
 CREATE TABLE IF NOT EXISTS migrations(source_path TEXT PRIMARY KEY,source_hash TEXT NOT NULL,
  kind TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS archive_records(id TEXT PRIMARY KEY,batch_id TEXT NOT NULL REFERENCES batches(id),
+ train_id TEXT NOT NULL,title TEXT NOT NULL,record_type TEXT NOT NULL DEFAULT 'delivery_sheet',
+ file_name TEXT NOT NULL,mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+ size_bytes INTEGER NOT NULL DEFAULT 0,content_hash TEXT NOT NULL REFERENCES objects(hash),
+ notes TEXT NOT NULL DEFAULT '',uploaded_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS archive_records_batch ON archive_records(batch_id,uploaded_at DESC);
+CREATE INDEX IF NOT EXISTS archive_records_train ON archive_records(train_id,uploaded_at DESC);
 """
+
+ADDITIVE_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS archive_records(id TEXT PRIMARY KEY,batch_id TEXT NOT NULL REFERENCES batches(id),
+ train_id TEXT NOT NULL,title TEXT NOT NULL,record_type TEXT NOT NULL DEFAULT 'delivery_sheet',
+ file_name TEXT NOT NULL,mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+ size_bytes INTEGER NOT NULL DEFAULT 0,content_hash TEXT NOT NULL REFERENCES objects(hash),
+ notes TEXT NOT NULL DEFAULT '',uploaded_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS archive_records_batch ON archive_records(batch_id,uploaded_at DESC);
+CREATE INDEX IF NOT EXISTS archive_records_train ON archive_records(train_id,uploaded_at DESC);
+"""
+
+
+def _ensure_additive_schema(con: sqlite3.Connection) -> None:
+    if not con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='archive_records'"
+    ).fetchone():
+        con.executescript("BEGIN IMMEDIATE;" + ADDITIVE_SCHEMA_SQL + "COMMIT;")
 
 
 class LocalStore:
@@ -263,6 +287,7 @@ class LocalStore:
                     if con.in_transaction:
                         con.execute('COMMIT')
                 require(con.execute('PRAGMA application_id').fetchone()[0] == 1280264009, '数据库身份无效')
+                _ensure_additive_schema(con)
                 self.database_id = con.execute("SELECT value FROM metadata WHERE key='database_id'").fetchone()[0]
         except OSError as exc:
             raise DataError('DATA_DIRECTORY_UNWRITABLE', f'数据目录不可写，请用 --data-dir 选择可写位置：{self.directory}') from exc
@@ -488,6 +513,21 @@ class LocalStore:
 
     def put_document_in_tx(self, con, namespace, key, value):
         return self._write_document(con, namespace, key, value)
+
+    def delete_document_in_tx(self, con, namespace, key) -> bool:
+        old = con.execute('SELECT hash FROM documents WHERE namespace=? AND id=?', (namespace, str(key))).fetchone()
+        if old is None:
+            return False
+        con.execute('DELETE FROM documents WHERE namespace=? AND id=?', (namespace, str(key)))
+        self._delete_unreferenced_object(con, old[0])
+        return True
+
+    def delete_document(self, namespace, key) -> bool:
+        with self.write() as con:
+            deleted = self.delete_document_in_tx(con, namespace, key)
+        if deleted:
+            self.clear_cache()
+        return deleted
 
     def has_document_in_tx(self, con, namespace, key) -> bool:
         return bool(con.execute('SELECT 1 FROM documents WHERE namespace=? AND id=?', (namespace, str(key))).fetchone())
@@ -763,9 +803,41 @@ class LocalStore:
                     with self._rw_cond:
                         self._restoring = False
                         self._rw_cond.notify_all()
+                with self.connection() as con:
+                    _ensure_additive_schema(con)
             finally:
                 shutil.rmtree(staging)
         return {'restored': True, 'restart_required': True}
+
+    def delete_backup(self, name):
+        require(isinstance(name, str) and bool(name.strip()) and Path(name).name == name and name.endswith('.zip'),
+                '备份名称无效')
+        backups_dir = (self.directory / 'backups').resolve()
+        target = (backups_dir / name).resolve()
+        require(target.parent == backups_dir and target.is_file(), '备份不存在')
+        with self.lock:
+            target.unlink()
+        return {'deleted': True, 'name': name}
+
+    def rename_backup(self, name, new_name):
+        require(isinstance(name, str) and bool(name.strip()) and Path(name).name == name and name.endswith('.zip'),
+                '原备份名称无效')
+        clean = str(new_name or '').strip()
+        if clean and not clean.lower().endswith('.zip'):
+            clean += '.zip'
+        require(bool(clean) and len(clean) <= 100 and Path(clean).name == clean
+                and not any(ch in clean for ch in ('/', '\\', ':', '*', '?', '"', '<', '>', '|')),
+                '新备份名称无效（请勿包含路径或特殊符号）')
+        backups_dir = (self.directory / 'backups').resolve()
+        source = (backups_dir / name).resolve()
+        target = (backups_dir / clean).resolve()
+        require(source.parent == backups_dir and source.is_file(), '原备份不存在')
+        require(target.parent == backups_dir, '新备份路径无效')
+        if source != target:
+            require(not target.exists(), '已存在同名备份文件，请换一个名称')
+            with self.lock:
+                os.replace(source, target)
+        return {'renamed': True, 'old_name': name, 'name': clean}
 
     def status(self):
         with self.connection() as con:
@@ -783,7 +855,9 @@ class LocalStore:
                 'database_id':self.database_id,'size_bytes':self.path.stat().st_size,'updated_at':datetime.fromtimestamp(self.path.stat().st_mtime,timezone.utc).isoformat(),'data_dir': str(self.directory), 'database_path': str(self.path), 'schema_version': SCHEMA_VERSION,
                 'revision': self.revision(), 'cache': {'memory_bytes': self.memory_bytes,
                 'disk_bytes': sum(p.stat().st_size for p in (self.directory / 'cache').glob('*.json'))},
-                'backups': [{'name': p.name, 'created_at': datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat()}
+                'restart_required': self.restored,
+                'backups': [{'name': p.name, 'size_bytes': p.stat().st_size,
+                             'created_at': datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat()}
                             for p in sorted(backups_dir.glob('*.zip'), reverse=True)],
                 'auto_backup': {
                     'enabled': True,

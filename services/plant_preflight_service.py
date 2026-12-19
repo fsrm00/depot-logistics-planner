@@ -26,10 +26,12 @@ def inspect(workspace, data):
                            status='passed' if ok else 'warning' if warning else 'blocked', href=href))
     pid = data.get('problem_id')
     snap = workspace.snapshots.get(pid) if isinstance(pid, str) else None
-    add('快照', 'SNAPSHOT_IDENTITY', '已载入且快照版本一致' if snap and data.get('input_hash') == snap.get('input_hash') else '请重新载入当前快照，输入版本已失效', bool(snap and data.get('input_hash') == snap.get('input_hash')), '/plant-viewer')
+    prov = (workspace.provenances.get(pid) or {}) if snap else {}
+    matches = bool(snap and data.get('input_hash') == snap.get('input_hash') and
+                   (not data.get('delivery_snapshot_id') or data['delivery_snapshot_id'] == prov.get('delivery_snapshot_id')))
+    add('快照', 'SNAPSHOT_IDENTITY', '已载入且快照版本一致' if matches else '请重新载入当前快照，输入版本已失效', matches, '/plant-viewer')
     if not snap:
         return dict(ready=False, mode='unknown', checks=checks)
-    prov = workspace.provenances.get(pid) or {}
     production = bool(prov.get('sources') or prov.get('daily_plan') or prov.get('source_mode'))
     daily = prov.get('daily_plan') or {}
     if production:

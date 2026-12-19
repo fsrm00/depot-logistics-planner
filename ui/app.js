@@ -39,6 +39,7 @@ async function api(route,data={}){
 }
 function accept(next){
   if(state&&state.document_id!==next.document_id){
+    if(window.parent!==window) window.parent.postMessage({type:'WB_MAP_CHANGED',name:next.project.name},window.location.origin);
     $('drawingLabelList').value='';$('annotationSearch').value='';annotationDraft=null;annotationPlacing=false;
     markDraft=null;activeMarkId='';markMoving=-1;bizPlacing=null;bizPending=null;
   }

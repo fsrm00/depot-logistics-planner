@@ -26,7 +26,8 @@ MIN_PLAUSIBLE_SERIAL = (_dt.date(2000, 1, 1) - _SERIAL_BASE).days
 MAX_PLAUSIBLE_SERIAL = (_dt.date(2100, 1, 1) - _SERIAL_BASE).days
 _TEXT_DATE_RE = re.compile(r'(\d{4})\s*[/年-]\s*(\d{1,2})\s*[/月-]\s*(\d{1,2})')
 _ANNOTATION_RE = re.compile(r'[（(]([^）)]*)[）)]')
-_DAY_LABEL_RE = re.compile(r'第\s*(\d+)\s*天')
+_DAY_LABEL_RE = re.compile(r'第\s*(\d+)\s*[天日]')
+_SHORT_DAY_RE = re.compile(r'(?:D(?:AY)?\s*)?([1-9]\d{0,2})(?:\.0+)?(?:天|日)?', re.I)
 _CAR_PREFIX_RE = re.compile(r'^(?:0?[1-9]|[1-9]\d)\s*-(.*)$')
 _DATE_KINDS = ('serial', 'text', 'formula_cache_broken', 'empty', 'invalid')
 
@@ -70,8 +71,15 @@ def header_blocks(sheet: dict) -> list[DayBlock]:
         if row != 1:
             continue
         text = str(cell.get('value') or '').strip()
-        if not _DAY_LABEL_RE.search(text):
-            continue
+        number = _day_number(text)
+        if number is None:
+            # A bare day number is meaningful only in the schedule area of
+            # a process table, not in an unrelated numeric worksheet.
+            short = _SHORT_DAY_RE.fullmatch(text)
+            if (not short or col_to_index(col) < 7 or
+                    '工序' not in str((cells.get(('B', 1)) or {}).get('value') or '')):
+                continue
+            number = int(short[1])
         span = merged.get((col, row))
         end_col = col
         if span is not None and span[1] == 1:
@@ -82,7 +90,7 @@ def header_blocks(sheet: dict) -> list[DayBlock]:
         blocks.append(DayBlock(
             index=0,
             label_raw=text,
-            label_number=_day_number(text),
+            label_number=number,
             start_col=col,
             end_col=end_col,
             width=col_to_index(end_col) - col_to_index(col) + 1,
@@ -98,13 +106,13 @@ def header_blocks(sheet: dict) -> list[DayBlock]:
     return blocks
 
 
-def _fill_dates(blocks: list[DayBlock], sheet: dict) -> None:
+def _fill_dates(blocks: list[DayBlock], sheet: dict, has_date_row: bool = True) -> None:
     cells = cell_map(sheet)
     previous_iso: str | None = None
     seen_labels: dict[int, str] = {}
     seen_dates: dict[str, str] = {}
     for block in blocks:
-        raw, iso, kind, formula = _parse_date(cells.get((block.start_col, 2)))
+        raw, iso, kind, formula = _parse_date(cells.get((block.start_col, 2)) if has_date_row else None)
         block.date_raw, block.date_iso, block.date_kind, block.formula = raw, iso, kind, formula
         label_ref = f'{block.start_col}1'
         date_ref = f'{block.start_col}2'
@@ -158,17 +166,17 @@ def _fill_dates(blocks: list[DayBlock], sheet: dict) -> None:
             ))
 
 
-def _fill_slots(blocks: list[DayBlock], sheet: dict) -> None:
+def _fill_slots(blocks: list[DayBlock], sheet: dict, slot_row: int = 3) -> None:
     cells = cell_map(sheet)
     for block in blocks:
         slots: list[str] = []
         missing: list[str] = []
         for column in range(col_to_index(block.start_col), col_to_index(block.end_col) + 1):
             letter = index_to_col(column)
-            cell = cells.get((letter, 3))
+            cell = cells.get((letter, slot_row))
             value = None if cell is None else cell.get('value')
             if value in (None, ''):
-                missing.append(f'{letter}3')
+                missing.append(f'{letter}{slot_row}')
                 slots.append('')
             else:
                 slots.append(str(value).strip())
@@ -306,18 +314,18 @@ def _region_rows(cells: dict, rows: range) -> dict[int, str]:
     return regions
 
 
-def _process_rows(sheet_name: str, sheet: dict, blocks: list[DayBlock]) -> tuple[list[ProcessRow], list[dict]]:
+def _process_rows(sheet_name: str, sheet: dict, blocks: list[DayBlock], first_row: int = 4) -> tuple[list[ProcessRow], list[dict]]:
     cells = cell_map(sheet)
     merged = merge_map(sheet)
     lookup = day_columns(blocks)
     last_column = col_to_index(blocks[-1].end_col) if blocks else 6
     max_row = max((row for _, row in cells), default=3)
-    region_rows = _region_rows(cells, range(4, max_row + 1))
+    region_rows = _region_rows(cells, range(first_row, max_row + 1))
     processes: list[ProcessRow] = []
     regions: list[dict] = []
     current_region: str | None = None
-    for row in range(4, max_row + 1):
-        if row in region_rows:
+    for row in range(first_row, max_row + 1):
+        if row in region_rows and not any((cells.get((col, row)) or {}).get('value') for col in lookup):
             current_region = region_rows[row]
             regions.append({'row': row, 'title': current_region, 'ref': f'B{row}'})
             continue
@@ -360,6 +368,8 @@ def _process_rows(sheet_name: str, sheet: dict, blocks: list[DayBlock]) -> tuple
             ))
         for column in range(7, last_column + 1):
             letter = index_to_col(column)
+            if letter not in lookup:
+                continue
             cell = cells.get((letter, row))
             if cell is None or cell.get('value') in (None, ''):
                 continue
@@ -417,9 +427,19 @@ def parse_plan(path: str, sheet_names: list[str] | None = None) -> dict:
         blocks = header_blocks(sheet)
         if not blocks:
             continue
-        _fill_dates(blocks, sheet)
-        _fill_slots(blocks, sheet)
-        processes, regions = _process_rows(sheet['name'], sheet, blocks)
+        # A generic template may omit the date row or both header rows.
+        # Keep the actual worksheet row numbers, including the first operation.
+        cells = cell_map(sheet)
+        first_row = next((r for r in (2, 3) if (cells.get(('B', r)) or {}).get('value')), 4)
+        start = col_to_index(blocks[0].start_col)
+        shifted_slots = first_row > 2 and blocks[0].width >= 2 and all(
+            str((cells.get((index_to_col(start + i), 2)) or {}).get('value') or '').upper()
+            in (str(i + 1), f'H{i + 1}') for i in (0, 1))
+        _fill_dates(blocks, sheet, first_row > 2 and not shifted_slots)
+        slot_row = 2 if shifted_slots else 3
+        if slot_row < first_row:
+            _fill_slots(blocks, sheet, slot_row)
+        processes, regions = _process_rows(sheet['name'], sheet, blocks, first_row)
         anomalies = [item for block in blocks for item in block.anomalies]
         anomalies.extend(item for process in processes for item in process.anomalies)
         sheets.append(PlanSheet(

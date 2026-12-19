@@ -31,6 +31,21 @@ class DailyPlanTests(unittest.TestCase):
                 'selections': [{'process_id': 'plan:5', 'cars': [1], 'start_hour': 2 + i, 'end_hour': 4, 'delivery_name': ''}]})
         self.data['overlay_params'] = dict(demo_defaults(), end_s=37800, load_s=30, unload_s=30)
 
+    def test_production_refuses_demo_load_and_previously_open_demo(self):
+        self.owner.local_store.set_env_mode('production')
+        with self.assertRaisesRegex(DeliveryApiError, '正式生产库'):
+            self.daily.load({'slot': 'C', 'source_mode': 'builtin_demo', 'train_id': '08'})
+        with self.assertRaisesRegex(DeliveryApiError, '正式生产库'):
+            self.daily.dispatch('confirm', {'state': self.data, 'request_id': 'demo-no-write'})
+        with self.owner.local_store.connection() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM plans').fetchone()[0], 0)
+
+    def test_legacy_synthetic_template_without_map_builds(self):
+        data = deepcopy(self.data)
+        data['overlay_params'].update(parameter_regime='synthetic',
+                                      map_binding={'routing_mode': 'planned_roads', 'speed_mps': 1.5})
+        self.assertTrue(self.daily.build(data)['ready'])
+
     def test_two_trains_keep_distinct_events_and_shared_fleet(self):
         before = deepcopy(self.daily.sources['A']['workspace'].plan['sheets'][0].as_dict())
         result = self.daily.build(self.data)
@@ -74,18 +89,125 @@ class DailyPlanTests(unittest.TestCase):
         self.assertFalse(result['ready'])
         self.assertIn('daily_duplicate_material', {g['code'] for g in result['blocking_gaps']})
 
+    def test_demo_backlog_reopens_eleven_operations_without_duplicate_delivery(self):
+        from production_data import ProductionData
+
+        repo = ProductionData(self.owner.local_store)
+        src = self.loaded[0]
+        train = self.data['trains'][0]
+        train['source']['batch_id'] = src['batch_id']
+        train['selections'] = []
+        for item in src['catalog']:
+            cars = item['scope_cars']
+            if not cars:
+                cars = [1]
+                repo.set_scope({'task_id': item['task_id'], 'cars': cars, 'reason': '演示范围核对'})
+            train['selections'].append(dict(process_id=item['process_id'], cars=cars, origin='backlog',
+                                            start_hour=1, end_hour=4, delivery_name=''))
+        state = {'plan_date': '2026-10-26', 'trains': [train]}
+        preview = self.daily.preview(state)
+        self.assertEqual(preview['blocking_gaps'], [])
+        self.assertEqual(len(preview['operations']), 11)
+        self.assertEqual(sum(len(op['cars']) for op in preview['operations']), 12)
+        self.assertEqual(len(preview['events']), 5)
+        self.assertCountEqual([line['code'] for event in preview['events'] for line in event['bom_lines']],
+                              ['M_BATTERY', 'M_BATTERY_CELL', 'M_GUARD', 'M_GUARD_SEAL', 'M_AC', 'M_MOTOR', 'M_BRAKE'])
+        plan = self.daily.dispatch('confirm', {'state': state, 'request_id': 'demo-backlog'})
+        self.assertEqual(len(repo.detail(plan['plan_id'])['deliveries']), 7)
+        self.owner.local_store.close_all()
+        reopened = DeliveryWorkspace(Path(self.temp.name))
+        self.addCleanup(reopened.local_store.close_all)
+        built = reopened.dispatch('daily/build-confirmed', dict(confirmed_plan_id=plan['plan_id'],
+                                                               confirmed_plan_revision=1))
+        self.assertTrue(built['ready'], built)
+        self.assertEqual(built['task_count'], 5)
+        prov = reopened.get_snapshot(built['snapshot_id'])['provenance']
+        self.assertEqual(len(prov['daily_plan']['operations']), 11)
+        self.assertEqual({t['process_id'] for t in prov['sidecar']['tasks']},
+                         {'plan:5', 'plan:6', 'plan:7', 'plan:8', 'plan:9'})
+
+    def test_demo_backlog_different_destinations_still_conflict(self):
+        train = self.data['trains'][0]
+        train['selections'][0]['origin'] = 'backlog'
+        train['selections'].append(dict(train['selections'][0], process_id='bom:4', delivery_name='另一个工位'))
+        gaps = self.daily.preview(self.data)['blocking_gaps']
+        self.assertIn('daily_duplicate_material', {g['code'] for g in gaps})
+
+    def test_demo_backlog_merge_boundaries_and_real_plan_isolation(self):
+        # 1. Demo backlog paired items with overlapping non-identical hours still conflict.
+        non_identical = deepcopy(self.data)
+        tr = non_identical['trains'][0]
+        tr['selections'] = [
+            {'process_id': 'plan:5', 'cars': [1], 'origin': 'backlog', 'start_hour': 1, 'end_hour': 4, 'delivery_name': ''},
+            {'process_id': 'bom:4', 'cars': [1], 'origin': 'backlog', 'start_hour': 2, 'end_hour': 4, 'delivery_name': ''},
+        ]
+        gaps = self.daily.preview(non_identical)['blocking_gaps']
+        self.assertIn('daily_duplicate_material', {g['code'] for g in gaps})
+
+        # 2. Mixed daily + backlog selections on demo still conflict.
+        mixed_origin = deepcopy(non_identical)
+        mixed_origin['trains'][0]['selections'][0]['origin'] = 'daily'
+        mixed_origin['trains'][0]['selections'][1]['start_hour'] = 1
+        gaps = self.daily.preview(mixed_origin)['blocking_gaps']
+        self.assertIn('daily_duplicate_material', {g['code'] for g in gaps})
+
+        # 3. Explicit user non-material resolution on demo backlog is preserved (not overridden).
+        explicit_res = deepcopy(self.data)
+        explicit_res['trains'][0]['selections'] = [
+            {'process_id': 'plan:9', 'cars': [1], 'origin': 'backlog', 'start_hour': 1, 'end_hour': 4, 'delivery_name': ''},
+            {'process_id': 'bom:10', 'cars': [1], 'origin': 'backlog', 'start_hour': 1, 'end_hour': 4, 'delivery_name': ''},
+        ]
+        explicit_res['trains'][0]['reconciliation_resolutions'] = {
+            'plan_unmapped': {'9': {'action': 'no_delivery_needed'}},
+            'bom_unscheduled': {},
+        }
+        explicit_res['trains'][1]['selections'] = []
+        preview = self.daily.preview(explicit_res)
+        self.assertEqual(preview['blocking_gaps'], [])
+        self.assertEqual([e['daily_meta']['process_id'] for e in preview['events']], ['bom:10'])
+
+        # 4. Custom/real workbooks NEVER invoke demo backlog merging, even if sheet/rows/origin match.
+        from library_api import upload
+        demo_plan_path, demo_bom_path, _ = self.owner._build_demo()
+        real_owner = DeliveryWorkspace(Path(self.temp.name) / '自定义计划边界隔离')
+        self.addCleanup(real_owner.local_store.close_all)
+        upload(real_owner.local_store, 'plan', '01车自定义计划.xlsx', Path(demo_plan_path).read_bytes())
+        upload(real_owner.local_store, 'bom', '自定义BOM.xlsx', Path(demo_bom_path).read_bytes())
+        real_daily = DailyPlanningWorkspace(real_owner)
+        src = activated(real_daily, {'slot': 'A', 'train_id': '01', 'source_mode': 'custom',
+                                     'plan_path': str(demo_plan_path), 'bom_path': str(demo_bom_path)})
+        self.assertEqual(src['source_mode'], 'custom')
+        real_state = {
+            'plan_date': '2026-10-26',
+            'trains': [{
+                'slot': 'A', 'source_id': src['source_id'], 'batch_id': src['batch_id'],
+                'train_id': '01', 'maintenance_day': 11,
+                'source': {k: src[k] for k in ('source_mode', 'plan_path', 'bom_path', 'plan_sheet', 'bom_sheet', 'sources', 'batch_id')},
+                'selections': [
+                    {'process_id': 'plan:5', 'cars': [1], 'origin': 'backlog', 'start_hour': 1, 'end_hour': 4, 'delivery_name': ''},
+                    {'process_id': 'bom:4', 'cars': [1], 'origin': 'backlog', 'start_hour': 1, 'end_hour': 4, 'delivery_name': ''},
+                ],
+            }],
+        }
+        real_gaps = real_daily.preview(real_state)['blocking_gaps']
+        self.assertIn('daily_duplicate_material', {g['code'] for g in real_gaps})
+
     def test_real_workbook_as_two_templates_uses_independent_bom_profiles(self):
         root = Path(__file__).resolve().parents[1]
-        owner = DeliveryWorkspace(root)
-        detected = owner._detect_real_sources()
-        if not (detected['plan']['exists'] and detected['bom']['exists']):
-            self.skipTest('真实Excel不在本机；仅运行合成样例验证')
+        from delivery_input.xlsx import sha256_file
+        from library_api import upload
+        # The isolated library starts empty. Import copies via the normal API;
+        # dbfile: identifiers are not paths to the original Excel files.
+        inputs = root / '系统输入'
+        paths = {'plan': inputs / '01车计划.xlsx', 'bom': inputs / '市域轨交架修项目一期Bom清单20261201.xlsx'}
+        if not all(path.is_file() for path in paths.values()):
+            self.skipTest('未提供双车型回归用的计划和 BOM 工作簿')
+        owner = DeliveryWorkspace(Path(self.temp.name) / '真实资料隔离')
+        hashes = {k: sha256_file(path) for k, path in paths.items()}
+        for kind, path in paths.items():
+            upload(owner.local_store, kind, path.name, path.read_bytes())
         daily = DailyPlanningWorkspace(owner)
         data = deepcopy(self.data)
-        hashes = {}
-        for k in ('plan', 'bom'):
-            from delivery_input.xlsx import sha256_file
-            hashes[k] = sha256_file(detected[k]['path'])
         # Reuse the real 06-car plan as a template, not an assertion of a real 07-car schedule.
         for idx, (slot, number) in enumerate((('A', '06'), ('B', '07'))):
             result = activated(daily, {'slot': slot, 'train_id': number, 'source_mode': 'real'})
@@ -98,7 +220,7 @@ class DailyPlanTests(unittest.TestCase):
         self.assertTrue(result['ready'], result)
         self.assertEqual({t['train_id'] for t in result['provenance']['sidecar']['tasks']}, {'06', '07'})
         for k in ('plan', 'bom'):
-            self.assertEqual(sha256_file(detected[k]['path']), hashes[k])
+            self.assertEqual(sha256_file(paths[k]), hashes[k])
         # The local workbook currently has no 02-lot sheet: fallback needs manual confirmation.
         missing = activated(daily, {'slot': 'B', 'train_id': '29', 'source_mode': 'real'})
         if missing['train_bom_profile'].get('warning'):
@@ -106,6 +228,13 @@ class DailyPlanTests(unittest.TestCase):
             blocked = daily.build(data)
             self.assertFalse(blocked['ready'])
             self.assertIn('daily_bom_profile_unconfirmed', {g['code'] for g in blocked['blocking_gaps']})
+            selected = activated(daily, {'slot': 'B', 'train_id': '29', 'source_mode': 'real',
+                                         'bom_sheet': missing['bom_sheet']})
+            self.assertTrue(selected['bom_confirmed'])
+            data['trains'][1]['source_id'] = selected['source_id']
+            self.assertTrue(daily.build(data)['ready'])
+        for kind, path in paths.items():
+            self.assertEqual(sha256_file(path), hashes[kind])
 
     def test_validation(self):
         for change in ('same_train', 'empty_cars', 'bad_time', 'unknown', 'duplicate', 'no_selection', 'stale'):

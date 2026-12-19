@@ -8,12 +8,14 @@ from __future__ import annotations
 from copy import deepcopy
 from datetime import datetime, timezone
 import math
+import os
 from pathlib import Path
 import re
 import sys
 from typing import Any
 
 import solvers
+from persistence.run_repo import plant_run_ids
 from services.plant_map_overlay_service import (
     MODE_LABELS,
     ROUTING_MODES,
@@ -218,6 +220,9 @@ class PlantWorkspace:
                     'snapshot_id': rec['snapshot_id'],
                     'label': rec['label'],
                     'source': 'delivery_snapshot',
+                    'plan_id': rec.get('plan_id'),
+                    'revision': rec.get('revision'),
+                    'plan_date': rec.get('plan_date'),
                     'category': 'delivery',
                     'scenario_kind': rec.get('scenario_kind', 'synthetic'),
                     'plan_sheet': rec.get('plan_sheet'),
@@ -281,14 +286,17 @@ class PlantWorkspace:
                 'tools': 0,
             },
         ])
+        recorded = plant_run_ids(self.local_store)
         for entry in self.local_store.document_entries('plant_run_context', desc=True):
             run_id = entry['id']
+            if run_id not in recorded:
+                continue
             cached_ctx = self._run_ctx_cache.get(entry['hash'])
             if cached_ctx is None:
                 context = self.local_store.get_document('plant_run_context', run_id)
-                cached_ctx = {'has_map': bool(context.get('map_context'))}
+                cached_ctx = {'has_map': bool(context.get('map_context')), 'label': str(context.get('custom_label') or '').strip()}
                 self._run_ctx_cache[entry['hash']] = cached_ctx
-            items.append({'case_id': 'run:' + run_id, 'label': '历史求解 · ' + run_id[:12],
+            items.append({'case_id': 'run:' + run_id, 'label': cached_ctx.get('label') or ('历史求解 · ' + run_id[:12]),
                           'source': 'saved_replay', 'category': 'saved',
                           'scenario_kind': 'synthetic', 'has_map': cached_ctx['has_map']})
         return {'version': VERSION, 'mode': MODE, 'cases': items}
@@ -317,8 +325,10 @@ class PlantWorkspace:
                     map_context = deepcopy(rec['map_context'])
                 if isinstance(rec.get('provenance'), dict):
                     provenance = deepcopy(rec['provenance'])
+                    provenance['delivery_snapshot_id'] = sid
             elif case_id.startswith('run:'):
                 run_id = case_id.removeprefix('run:')
+                ensure(run_id in plant_run_ids(self.local_store), '历史求解不存在', code='RUN_NOT_FOUND')
                 try:
                     context = self.local_store.get_document('plant_run_context', run_id)
                     snap = compile_plant_problem(self.local_store.get_document('plant_input_versions', context['input_hash']))
@@ -437,7 +447,12 @@ class PlantWorkspace:
                     self._active_jobs[job_id] = job_rec
                 if job_rec['cancelled']:
                     raise PlantProblemError('求解已由用户取消', code='SOLVE_CANCELLED')
+                # CP-SAT controls its own parallelism. Avoid a second pool per
+                # worker when NumPy loads OpenBLAS on memory-limited machines.
+                worker_env = os.environ.copy()
+                worker_env.setdefault('OPENBLAS_NUM_THREADS', '1')
                 popen_kwargs: dict[str, Any] = {
+                    'env': worker_env,
                     'cwd': worker_cwd,
                     'stdout': subprocess.PIPE,
                     'stderr': subprocess.PIPE,
@@ -679,6 +694,23 @@ class PlantWorkspace:
             'map_projects': map_projects,
         }
 
+    def configure_consolidation(self, data):
+        """Apply a solver option to the loaded, routed input without accepting a client copy."""
+        pid = data.get('problem_id')
+        wanted = data.get('enable_consolidation')
+        ensure(isinstance(wanted, bool), '请选择是否启用拼载')
+        snap = self.snapshots.get(pid) if isinstance(pid, str) else None
+        ensure(snap and snap.get('input_hash') == data.get('input_hash'), '输入已变化，请重新载入案例')
+        provenance = self.provenances.get(pid)
+        ensure(not data.get('delivery_snapshot_id') or
+               (provenance or {}).get('delivery_snapshot_id') == data['delivery_snapshot_id'],
+               '当前快照已变化，请重新载入案例')
+        raw = deepcopy(snap)
+        raw.pop('problem_id', None)
+        raw.pop('input_hash', None)
+        raw['features'] = dict(raw.get('features') or {}, consolidation=wanted)
+        return self.load_case({'snapshot': raw, 'map_context': self.map_contexts.get(pid), 'provenance': provenance})
+
     def bind_map(self, data: dict[str, Any]) -> dict[str, Any]:
         """Bind or switch a read-only plant layout onto an already-loaded snapshot."""
         pid = data.get('problem_id')
@@ -687,6 +719,9 @@ class PlantWorkspace:
         snap = self.snapshots[pid]
         ensure(ihash == snap['input_hash'], 'input_hash mismatch with loaded snapshot')
 
+        ensure(not data.get('delivery_snapshot_id') or
+               (self.provenances.get(pid) or {}).get('delivery_snapshot_id') == data['delivery_snapshot_id'],
+               '当前快照已变化，请重新载入案例')
         layout_info = load_map_layout(data.get('map_path', ''), self.root, store=self.local_store)
         routing_mode = str(data.get('routing_mode') or 'planned_roads').strip()
         if routing_mode not in ROUTING_MODES:
@@ -923,6 +958,9 @@ class PlantWorkspace:
         if route == 'load_case':
             with self._lock:
                 return self.load_case(data)
+        if route == 'configure_consolidation':
+            with self._lock:
+                return self.configure_consolidation(data)
         if route == 'bind_map':
             with self._lock:
                 return self.bind_map(data)
@@ -941,4 +979,75 @@ class PlantWorkspace:
         if route == 'save_replay':
             with self._lock:
                 return self.save_replay(data)
+        if route == 'rename_case':
+            with self._lock:
+                return self.rename_case(data)
+        if route == 'delete_case':
+            with self._lock:
+                return self.delete_case(data)
         raise PlantProblemError(f'Unknown plant endpoint: {route}')
+
+    def rename_case(self, data: dict[str, Any]) -> dict[str, Any]:
+        case_id = str(data.get('case_id') or '').strip()
+        label = str(data.get('label') or '').strip()
+        if not case_id:
+            raise PlantProblemError('缺少 case_id')
+        if not label or len(label) > 120:
+            raise PlantProblemError('案例名称须为 1～120 个字符')
+        if case_id.startswith('builtin:'):
+            raise PlantProblemError('内置基准算例为只读，不能重命名')
+        if case_id.startswith('delivery:'):
+            snap_id = case_id.removeprefix('delivery:')
+            if self._delivery is None:
+                raise PlantProblemError('未挂载排产快照服务')
+            res = self._delivery.rename_snapshot({'snapshot_id': snap_id, 'label': label})
+            return {'renamed': True, 'case_id': case_id, 'label': res['label']}
+        if case_id.startswith('saved:'):
+            fname = Path(case_id.removeprefix('saved:')).name
+            key = next((k for k in self.local_store.document_keys('legacy_replays') if Path(k).name == fname), None)
+            if key is None:
+                raise PlantProblemError(f'未找到保存的回放案例：{fname}')
+            bundle = dict(self.local_store.get_document('legacy_replays', key))
+            bundle['label'] = label
+            self.local_store.put_document('legacy_replays', key, bundle)
+            self._replay_summary_cache.clear()
+            return {'renamed': True, 'case_id': case_id, 'label': label}
+        if case_id.startswith('run:'):
+            run_id = case_id.removeprefix('run:')
+            if run_id not in self.local_store.document_keys('plant_run_context'):
+                raise PlantProblemError(f'未找到历史求解记录：{run_id}')
+            ctx = dict(self.local_store.get_document('plant_run_context', run_id))
+            ctx['custom_label'] = label
+            self.local_store.put_document('plant_run_context', run_id, ctx)
+            self._run_ctx_cache.clear()
+            return {'renamed': True, 'case_id': case_id, 'label': label}
+        raise PlantProblemError(f'不支持重命名该案例类型：{case_id}')
+
+    def delete_case(self, data: dict[str, Any]) -> dict[str, Any]:
+        case_id = str(data.get('case_id') or '').strip()
+        if not case_id:
+            raise PlantProblemError('缺少 case_id')
+        if case_id.startswith('builtin:'):
+            raise PlantProblemError('内置基准算例为只读，不能删除')
+        if case_id.startswith('delivery:'):
+            snap_id = case_id.removeprefix('delivery:')
+            if self._delivery is None:
+                raise PlantProblemError('未挂载排产快照服务')
+            self._delivery.delete_snapshot({'snapshot_id': snap_id})
+            return {'deleted': True, 'case_id': case_id}
+        if case_id.startswith('saved:'):
+            fname = Path(case_id.removeprefix('saved:')).name
+            key = next((k for k in self.local_store.document_keys('legacy_replays') if Path(k).name == fname), None)
+            if key is None:
+                raise PlantProblemError(f'未找到保存的回放案例：{fname}')
+            self.local_store.delete_document('legacy_replays', key)
+            self._replay_summary_cache.clear()
+            return {'deleted': True, 'case_id': case_id}
+        if case_id.startswith('run:'):
+            run_id = case_id.removeprefix('run:')
+            if run_id not in self.local_store.document_keys('plant_run_context'):
+                raise PlantProblemError(f'未找到历史求解记录：{run_id}')
+            self.local_store.delete_document('plant_run_context', run_id)
+            self._run_ctx_cache.clear()
+            return {'deleted': True, 'case_id': case_id}
+        raise PlantProblemError(f'不支持删除该案例类型：{case_id}')

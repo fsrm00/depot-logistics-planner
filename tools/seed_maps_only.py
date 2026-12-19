@@ -65,6 +65,9 @@ def create_map_only_seed(
             if not row:
                 continue
             project = json.loads(row[0])
+            layout = project.get('layout') if isinstance(project, dict) else None
+            if not include_all_maps and not (isinstance(layout, dict) and isinstance(layout.get('grid'), dict)):
+                continue
             selected_projects.append(project)
 
     if not selected_projects:

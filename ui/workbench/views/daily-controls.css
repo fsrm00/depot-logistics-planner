@@ -1,0 +1,102 @@
+/* 日常排产控件按当前步骤显隐，避免按钮样式覆盖 hidden。 */
+#view-daily-ops [hidden] { display: none !important; }
+#view-daily-ops .ops-source-row label,
+#view-daily-ops .ops-draft-row label,
+#view-daily-ops .ops-toolbar { min-width: 0; max-width: 100%; }
+#view-daily-ops .ops-source-row select { display: block; width: 100%; }
+#view-daily-ops .ops-draft-row .wb-select,
+#view-daily-ops .ops-draft-row .wb-input { max-width: min(260px, 100%); }
+#opsNextStep { color: var(--wb-text-secondary); }
+#opsBacklogCount { white-space: normal; }
+.ops-maintain > summary,
+.ops-picked-tasks > summary {
+  color: var(--wb-primary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding-block: 5px;
+}
+.ops-maintain > summary { white-space: nowrap; }
+.ops-maintain[open] > .wb-inline-actions { margin-top: 5px; }
+.ops-maintain[open] .wb-btn { margin: 3px 3px 0 0; }
+.ops-picked-tasks {
+  border: 1px solid var(--wb-border);
+  border-radius: 7px;
+  background: var(--wb-surface-alt);
+  padding: 3px 10px;
+  margin-bottom: 8px;
+}
+.ops-picked-tasks ul { max-height: 240px; overflow: auto; }
+.ops-picked-tasks li { align-items: center; overflow-wrap: anywhere; }
+#view-daily-ops .ops-local-confirm { display: none; }
+@media (max-width: 760px) {
+  #view-daily-ops .ops-local-confirm {
+    display: block;
+    width: 100%;
+    margin-top: 9px;
+    min-height: 38px;
+  }
+  #view-daily-ops [id^="opsCatAct-"],
+  #opsBuildSection,
+  #opsOutputSection { scroll-margin-top: 110px; }
+  #opsTrainGrid .ops-catalog-table input[type="checkbox"],
+  #opsBacklog .ops-backlog-table input[data-role="backlog-pick"] { width: 18px; height: 18px; }
+}
+@media (max-width: 600px) {
+  #view-daily-ops .ops-title-row h2 + .ops-meta { display: none; }
+  #view-daily-ops .ops-title-row { gap: 4px; }
+  #view-daily-ops .ops-toolbar { margin-top: 5px; padding-top: 5px; }
+  #view-daily-ops .ops-source-row .wb-btn { min-height: 36px; }
+  #view-daily-ops .ops-source-row label,
+  #view-daily-ops .ops-source-row .wb-btn,
+  #view-daily-ops .ops-draft-row label { flex-basis: 100%; }
+  #view-daily-ops .ops-section-title > div { display: grid; gap: 4px; }
+  #view-daily-ops .ops-toolbar .wb-select { max-width: 100%; }
+  #view-daily-ops .ops-meta .wb-badge { white-space: normal; overflow-wrap: anywhere; }
+  #view-daily-ops .ops-toolbar .wb-input[type=search] { flex: 1 1 100%; }
+}
+
+#view-daily-ops .ops-train-card { container-type: inline-size; }
+#view-daily-ops [data-role="source"] {
+  height: 36px; line-height: normal; padding-block: 4px; text-overflow: ellipsis;
+}
+#view-daily-ops .ops-search-input { width: min(100%, 240px); }
+#opsBacklog .ops-table-region, #opsTrainGrid [id^="opsCatBox-"] { max-height: none; }
+.ops-backlog-date {
+  position: sticky; top: var(--wb-actual-topbar-h, 56px); z-index: 2;
+  padding: 6px 10px; margin-bottom: 6px; border-radius: 6px;
+  background: var(--wb-primary-soft); color: var(--wb-primary);
+  font-size: 13px; font-weight: 600;
+}
+#opsBacklog :is(input, button, summary) { scroll-margin-top: 48px; }
+@container (max-width: 710px) {
+  .ops-catalog-table, .ops-catalog-table tbody, .ops-catalog-table td {
+    display: block; min-width: 0; width: 100%;
+  }
+  .ops-catalog-table thead { display: none; }
+  .ops-catalog-table tr {
+    display: grid; grid-template-columns: 30px minmax(0,1fr);
+    gap: 4px; padding: 8px;
+  }
+  .ops-catalog-table tr + tr { border-top: 1px solid var(--wb-border); }
+  .ops-catalog-table tr td { border: none; padding: 3px; overflow-wrap: anywhere; }
+  .ops-catalog-table tr td:nth-child(n+3) { grid-column: 1 / -1; }
+  .ops-catalog-table tr td:nth-child(3)::before { content: "可排车厢 "; }
+  .ops-catalog-table tr td:nth-child(6) .ops-proc-sub { display: inline; margin-right: 8px; }
+  .ops-catalog-table .ops-car-checks { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .ops-catalog-table .ops-car-checks label { display: flex; align-items: center; gap: 3px; min-height: 34px; font-size: 13px; }
+  .ops-catalog-table .ops-time select { min-height: 34px; }
+  .ops-catalog-table .ops-time::before { content: "作业时段"; }
+}
+@media (max-width: 1120px) {
+  #opsBacklog .ops-backlog-table, #opsBacklog .ops-backlog-table tbody,
+  #opsBacklog .ops-backlog-table td { display: block; min-width: 0; width: 100%; }
+  .ops-backlog-table thead { display: none; }
+  .ops-backlog-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; padding: 8px; }
+  .ops-backlog-table tr + tr { border-top: 1px solid var(--wb-border); }
+  .ops-backlog-table tr td { padding: 3px; border: 0; overflow-wrap: anywhere; grid-column: 1 / -1; }
+  #opsBacklog .ops-backlog-table td:has([data-role="backlog-pick"]) { grid-column: 2; grid-row: 1; }
+  .ops-backlog-table td:has([data-role="backlog-pick"]) + td { grid-column: 1; grid-row: 1; }
+  .ops-backlog-table td:nth-child(4)::before { content: "可排车厢 "; }
+  .ops-backlog-table :is(details, form) { min-width: 0; max-width: 100%; }
+}

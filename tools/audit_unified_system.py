@@ -325,6 +325,7 @@ def audit_category_a(rec: Recorder):
         _, presets = c.get('/api/delivery/presets')
         ov = deepcopy(presets['defaults']['synthetic_overlay'])
         ov.pop('vehicle', None)
+        depot_map = next((m for m in maps['maps'] if '示范车间' in str(m.get('name', '')) or '通道' in str(m.get('name', ''))), maps['maps'][0])
         ov.update(
             pickup_id='STORE', delivery_id='STATION',
             pickup_name='物料库-发料接入点', delivery_name='车体检修区-全列接驳点',
@@ -332,7 +333,7 @@ def audit_category_a(rec: Recorder):
             vehicles=[{'id': v['spec_id'] + '_1', 'type_id': v['type_id'], 'capacity_kg': v['capacity_kg'],
                        'speed_mps': v['speed_mps'], 'depot_name': v['depot_name']}
                       for v in presets['defaults']['depot_field_preset']['fleet_specs'] if v.get('enabled')],
-            map_binding={'map_path': maps['maps'][0]['path'], 'pickup_name': '物料库-发料接入点',
+            map_binding={'map_path': depot_map['path'], 'pickup_name': '物料库-发料接入点',
                          'delivery_name': '车体检修区-全列接驳点', 'routing_mode': 'strict_ground_aisle', 'speed_mps': 1.5},
         )
         prm_code, prm = c.post('parameters/save', {'name': '审计正向模板', 'overlay_params': ov,
@@ -526,7 +527,8 @@ def audit_category_b(rec: Recorder, fx: dict[str, Path]):
                                'selections': [{'process_id': op['process_id'], 'cars': [1], 'start_hour': 2, 'end_hour': 4, 'delivery_name': ''}]})
 
         # Save field parameter template
-        field_ov = dict(base_ov, scenario_kind='field', map_binding={'map_path': maps['maps'][0]['path'], 'routing_mode': 'planned_roads', 'speed_mps': 1.5})
+        depot_map_b = next((m for m in maps['maps'] if '示范车间' in str(m.get('name', '')) or '通道' in str(m.get('name', ''))), maps['maps'][0])
+        field_ov = dict(base_ov, scenario_kind='field', map_binding={'map_path': depot_map_b['path'], 'routing_mode': 'planned_roads', 'speed_mps': 1.5})
         pf_code, field_prm = c.post('parameters/save', {'name': '现场参数仅保存', 'overlay_params': field_ov,
                                                         'solver': {'engine': 'ortools_cpsat', 'time_limit_s': 5}})
         rec.check('B_negative', 'field_parameter_can_save', pf_code == 200, f'pf_code={pf_code}')
@@ -741,7 +743,13 @@ def audit_category_b(rec: Recorder, fx: dict[str, Path]):
         _, lib = c.post('library/list', {})
         p06 = next(f for f in lib['files'] if '06' in f['name'] and f['kind'] == 'plan')
         bom = next(f for f in lib['files'] if f['kind'] == 'bom')
-        old_b06 = next(b for b in lib['bindings'] if b['train_id'] == '06')
+        old_b06 = next((b for b in lib['bindings'] if b['train_id'] == '06'), None)
+        if old_b06 is None:
+            _, arch = c.post('archive/list', {'train_id': '06'})
+            seeded_arch = next(b for b in arch.get('archived_batches', []) if b['train_id'] == '06')
+            c.post('archive/unarchive-batch', {'batch_id': seeded_arch['batch_id'], 'reason': 'B3隔离沙箱恢复在修'})
+            _, lib = c.post('library/list', {})
+            old_b06 = next(b for b in lib['bindings'] if b['train_id'] == '06')
 
         rq_new = {'plan_version_id': p06['id'], 'bom_version_id': bom['id'],
                   'plan_path': 'dbfile:' + p06['id'], 'bom_path': 'dbfile:' + bom['id'], 'source_mode': 'custom',

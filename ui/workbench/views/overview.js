@@ -17,12 +17,10 @@
   const state = {
     date: '',
     overview: null,
-    progress: null,
     recent: [],
     recentLimit: 20,
     filter: 'all',
-    busy: false,
-    loaded: false,
+    request: 0,
   };
 
   function $(id) {
@@ -111,7 +109,7 @@
       return { view: 'foundation-config', params: { tab: 'params', id: id } };
     }
     if (kind === 'library') {
-      return { view: 'foundation-config', params: { tab: 'params', id: id } };
+      return { view: 'foundation-config', params: { tab: 'library', id: id } };
     }
     return { view: 'foundation-config', params: { tab: 'params', id: id } };
   }
@@ -122,13 +120,6 @@
     if (/草稿|待|未|警|核对/.test(text)) return 'is-warn';
     if (/失败|错误|受阻/.test(text)) return 'is-danger';
     return 'is-info';
-  }
-
-  function envBadge() {
-    const mode = WB.state.env_mode || 'demo';
-    const label = WB.state.env_mode_label || WB.envLabelZh(mode);
-    const cls = mode === 'demo' ? 'is-warn' : mode === 'trial' ? 'is-trial' : 'is-ok';
-    return '<span class="wb-badge ' + cls + '" title="' + WB.esc(label) + '">' + WB.esc(label) + '</span>';
   }
 
   function guardText(value, fallback) {
@@ -162,79 +153,21 @@
     host.textContent = message;
   }
 
-  function renderSummary() {
-    const overview = state.overview || {};
-    const day = overview.day || {};
-    const production = day.production || {};
-    const actual = day.actual || {};
-    const logistics = day.logistics || {};
-    const overall = state.progress || overview.overall || {};
-    const rows = Array.isArray(overall.rows) ? overall.rows : [];
-    const percent = overall.percent;
-
-    const trainCount = number(overall.trains, rows.length);
-    const total = number(overall.total);
-    const completed = number(overall.completed);
-    const unreported = number(overall.unreported);
-    const operations = number(actual.operations);
-    const completedOperations = number(actual.completed_operations);
-    const confirmedPlans = number(production.confirmed_count);
-    const draftCount = number(production.draft_count);
-    const snapshots = number(logistics.snapshots);
-    const solved = number(logistics.solved_results);
-
-    const kpiHost = $('ovKpis');
-    if (kpiHost) {
-      kpiHost.innerHTML =
-        '<article class="wb-kpi ov-kpi">' +
-        '<div class="wb-kpi-label">当日生产安排</div>' +
-        '<div class="wb-kpi-value">' + WB.esc(confirmedPlans) + ' <small>份已确认</small></div>' +
-        '<div class="wb-kpi-note">另有 ' + WB.esc(draftCount) + ' 份草稿未确认（草稿不计入实绩）</div>' +
-        '</article>' +
-        '<article class="wb-kpi ov-kpi">' +
-        '<div class="wb-kpi-label">当日完成实绩</div>' +
-        '<div class="wb-kpi-value">' + WB.esc(completedOperations) + ' <small>/ ' + WB.esc(operations) + ' 道</small></div>' +
-        '<div class="wb-kpi-note">按已确认回顾统计；无记录不等于未完成</div>' +
-        '</article>' +
-        '<article class="wb-kpi ov-kpi">' +
-        '<div class="wb-kpi-label">当日物流状态</div>' +
-        '<div class="wb-kpi-value">' + WB.esc(snapshots) + ' <small>份快照</small></div>' +
-        '<div class="wb-kpi-note">已求解 ' + WB.esc(solved) + ' 份；草稿不计为已生成</div>' +
-        '</article>' +
-        '<article class="wb-kpi ov-kpi">' +
-        '<div class="wb-kpi-label">在修车辆</div>' +
-        '<div class="wb-kpi-value">' + WB.esc(trainCount) + ' <small>列</small></div>' +
-        '<div class="wb-kpi-note">' + WB.esc(completed) + ' 个工序车厢已完成 · ' + WB.esc(unreported) + ' 项未上报</div>' +
-        '</article>';
-    }
-
-    const progressHost = $('ovProgressHead');
-    if (progressHost) {
-      const meter = percent === null || percent === undefined ? 0 : Math.max(0, Math.min(100, Number(percent)));
-      progressHost.innerHTML =
-        '<div class="ov-progress-copy">' +
-        '<div class="ov-progress-number">' + (percent === null || percent === undefined ? '尚无确认' : WB.esc(percent) + '<small>%</small>') + '</div>' +
-        '<div><div class="ov-progress-title">整体完成进度</div>' +
-        '<div class="wb-card-subtitle">' + WB.esc(overall.basis || '只按已确认回顾去重统计，自然日跨度不是完成率。') + '</div></div>' +
-        '</div>' +
-        '<div class="ov-progress-meter" role="img" aria-label="整体完成比例 ' + (percent === null || percent === undefined ? '暂无' : WB.esc(percent) + '%') + '">' +
-        '<span style="width:' + meter + '%"></span></div>' +
-        '<div class="ov-progress-meta">' +
-        '<span class="wb-badge is-info">任务车厢 ' + WB.esc(total) + '</span>' +
-        '<span class="wb-badge is-ok">已完成 ' + WB.esc(completed) + '</span>' +
-        '<span class="wb-badge is-warn">未上报 ' + WB.esc(unreported) + '</span>' +
-        (overall.start_date ? '<span class="wb-badge">' + WB.esc(overall.start_date) + ' 至 ' + WB.esc(overall.end_date) + '</span>' : '') +
-        '</div>' +
-        (overall.message ? '<p class="ov-muted-note">' + WB.esc(overall.message) + '</p>' : '');
-    }
-
-    renderGantt(rows);
+  function latestRowDate(row) {
+    return String(
+      (row && (row.delivered_date || row.completed_date || row.end_date || row.last_actual_date || row.start_date || (row.created_at && WB.dateText(row.created_at).slice(0, 10)))) || ''
+    );
   }
 
   function renderGantt(rows) {
     const host = $('ovGantt');
     if (!host) return;
-    const list = Array.isArray(rows) ? rows : [];
+    const allRows = (Array.isArray(rows) ? rows : []).filter(row => row.batch_status !== 'closed').sort(function (a, b) {
+      return Number(Boolean(b.start_date && b.end_date)) - Number(Boolean(a.start_date && a.end_date)) ||
+        latestRowDate(b).localeCompare(latestRowDate(a)) ||
+        String(b.train_id || '').localeCompare(String(a.train_id || ''), 'zh-CN', { numeric: true });
+    });
+    const list = allRows.slice(0, 2);
     const dated = list.filter(function (row) {
       return row && row.start_date && row.end_date;
     });
@@ -242,7 +175,7 @@
       host.innerHTML =
         '<div class="wb-empty">' +
         (list.length
-          ? '所选车辆尚无生产安排日期，暂不能绘制修程时间轴；这不代表全部未完成。'
+          ? '近期车辆（已排除停用批次）' + list.map(row => WB.esc(trainLabel(row.train_id))).join('、') + '，暂无生产安排日期。'
           : '暂无检修批次或车辆记录。请先在“日常排产中心”载入资料并确认今日安排。') +
         '</div>';
       return;
@@ -293,10 +226,11 @@
           }
         }
         const percentText = row.percent === null || row.percent === undefined ? '范围待核对' : row.percent + '%';
+        const archTag = row.batch_status === 'archived' ? ' <span class="wb-badge is-ok">已归档</span>' : '';
         return (
           '<div class="ov-gantt-row">' +
           '<div class="ov-gantt-label">' +
-          '<strong>' + WB.esc(trainLabel(row.train_id)) + '</strong>' +
+          '<strong>' + WB.esc(trainLabel(row.train_id)) + archTag + '</strong>' +
           '<span title="' + WB.esc(guardText(row.batch_label, '批次未命名')) + '">' + WB.esc(guardText(row.batch_label, '批次未命名')) + '</span>' +
           '<small>' + WB.esc(percentText) + ' · 完成 ' + WB.esc(number(row.completed)) + '/' + WB.esc(number(row.total)) + '</small>' +
           '</div>' +
@@ -306,11 +240,19 @@
       })
       .join('');
 
+    const limitBanner =
+      '<div class="ov-gantt-limit">' +
+      '<span>显示最近 ' + list.length + ' 列 / 共 ' + allRows.length + ' 列。排除停用批次，优先展示有排产日期的车辆。</span>' +
+      '<div class="wb-inline-actions">' +
+      '<button type="button" class="wb-btn wb-btn-sm wb-btn-ghost" data-ov-link="vehicle-archive">查看完工归档</button>' +
+      '</div></div>';
+
     host.innerHTML =
+      limitBanner +
       '<div class="ov-gantt-scroll">' +
       '<div class="ov-gantt-inner" style="--ov-days:' + days + ';min-width:' + minWidth + 'px">' +
       '<div class="ov-gantt-axis">' +
-      '<span class="ov-gantt-axis-label">车辆 / 检修批次</span>' +
+      '<span class="ov-gantt-axis-label">近期车辆 / 批次</span>' +
       '<span>' + WB.esc(start) + '</span><span>' + WB.esc(mid) + '</span><span>' + WB.esc(end) + '</span>' +
       '</div>' +
       '<div class="ov-gantt-body">' + rowsHtml + '</div>' +
@@ -328,6 +270,11 @@
         const planId = button.getAttribute('data-ov-plan');
         if (!planId) return;
         WB.navigate('review-calendar', { tab: 'review', plan_id: planId });
+      };
+    });
+    host.querySelectorAll('[data-ov-link]').forEach(function (button) {
+      button.onclick = function () {
+        WB.navigate(button.getAttribute('data-ov-link'), {});
       };
     });
   }
@@ -427,77 +374,44 @@
   }
 
   async function loadOverview(options) {
-    const opts = options || {};
-    const date = $('ovDate') && $('ovDate').value ? $('ovDate').value : state.date || WB.state.date || todayIso();
-    state.date = date;
-    if (state.busy) return;
-    state.busy = true;
+    const recentOnly = options && options.recentOnly;
+    const date = $('ovDate').value || state.date || todayIso();
+    const request = ++state.request;
     showError('');
     showNotice('');
-    const refreshBtn = $('ovRefresh');
-    if (refreshBtn) refreshBtn.disabled = true;
-    const kpiHost = $('ovKpis');
-    if (kpiHost && !state.loaded) {
-      kpiHost.innerHTML = '<div class="wb-empty">正在读取当日生产、实绩与物流摘要…</div>';
-    }
+    $('ovRefresh').disabled = $('ovRefreshRecent').disabled = true;
     try {
-      const results = await Promise.allSettled([
-        WB.post('portal/overview', { date: date }),
-        WB.post('completion/vehicle-progress', { train_ids: [], batch_ids: {} }),
-        opts.recentOnly ? Promise.resolve(null) : WB.post('portal/recent', { limit: state.recentLimit }),
+      const [overview, dashboard, recent] = await Promise.allSettled([
+        recentOnly ? null : WB.post('portal/overview', { date }),
+        recentOnly ? null : WB.post('portal/dashboard', { date }),
+        WB.post('portal/recent', { limit: state.recentLimit }),
       ]);
-      if (results[0].status === 'fulfilled') {
-        state.overview = results[0].value || {};
-        state.date = state.overview.date || date;
-        if ($('ovDate')) $('ovDate').value = state.date;
-        if (WB.state.date && state.overview.env_mode) {
-          WB.state.env_mode = state.overview.env_mode || WB.state.env_mode;
-          WB.state.env_mode_label = state.overview.env_mode_label || WB.state.env_mode_label;
-        }
+      if (request !== state.request) return;
+      if (recent.status === 'fulfilled') {
+        state.recent = recent.value.items || [];
+        renderRecent();
+        if ((recent.value.warnings || []).length) showNotice('部分最近工作暂时无法读取。', 'warn');
       } else {
-        throw results[0].reason || new Error('当日摘要读取失败');
+        showNotice('最近工作读取失败，请点击刷新最近工作。', 'warn');
       }
-      if (results[1].status === 'fulfilled') {
-        state.progress = results[1].value || {};
-      } else {
-        state.progress = (state.overview && state.overview.overall) || {};
-        showNotice('车辆进度单独读取失败，已展示当日摘要中的整体进度。', 'warn');
+      if (!recentOnly) {
+        if (overview.status !== 'fulfilled') throw overview.reason;
+        if (dashboard.status !== 'fulfilled') throw dashboard.reason;
+        state.overview = overview.value;
+        state.date = date;
+        $('ovDate').value = date;
+        WB.dashboard.render(dashboard.value, state.overview.day || {});
+        renderGantt((state.overview.overall || {}).rows);
+        renderStamp();
+        if (WB.state.currentView === 'overview') WB.replaceParams({ date });
       }
-      if (!opts.recentOnly && results[2] && results[2].status === 'fulfilled') {
-        state.recent = Array.isArray(results[2].value.items) ? results[2].value.items : [];
-        if (results[2].value.warnings && results[2].value.warnings.length) {
-          showNotice('部分最近工作暂时无法读取，其余记录仍可继续处理。', 'warn');
-        }
-      }
-      state.loaded = true;
-      renderSummary();
-      renderRecent();
-      renderStamp();
-      renderEnv();
+      return recent.status === 'fulfilled';
     } catch (err) {
-      state.loaded = true;
-      showError('读取总览失败：' + (err && err.message ? err.message : '请稍后点击刷新重试。'));
-      const host = $('ovRecent');
-      if (host && !state.recent.length) {
-        host.innerHTML = '<div class="wb-empty">最近工作暂时无法读取，请点击右上角“刷新总览”重试。</div>';
-      }
+      $('ovDate').value = state.date;
+      showError('总览刷新失败，保留上次显示内容。' + (err.message || '请重试。'));
+      return false;
     } finally {
-      state.busy = false;
-      if (refreshBtn) refreshBtn.disabled = false;
-    }
-  }
-
-  function renderEnv() {
-    const env = $('ovEnv');
-    if (!env) return;
-    const mode = (state.overview && state.overview.env_mode) || WB.state.env_mode || 'demo';
-    const label = (state.overview && state.overview.env_mode_label) || WB.state.env_mode_label || WB.envLabelZh(mode);
-    const cls = mode === 'demo' ? 'is-warn' : mode === 'trial' ? 'is-trial' : 'is-ok';
-    env.className = 'wb-badge ' + cls;
-    env.textContent = label;
-    const data = $('ovDataset');
-    if (data) {
-      data.textContent = (state.overview && state.overview.dataset_label) || WB.state.dataset_label || '本机默认数据库';
+      if (request === state.request) $('ovRefresh').disabled = $('ovRefreshRecent').disabled = false;
     }
   }
 
@@ -505,36 +419,26 @@
     const date = WB.state.date || todayIso();
     state.date = date;
     container.innerHTML =
-      '<section class="wb-card ov-hero">' +
-      '<div class="ov-hero-copy">' +
-      '<div class="ov-eyebrow"><span id="ovEnv" class="wb-badge is-warn">' + WB.esc(WB.state.env_mode_label || '演示环境') + '</span>' +
-      '<span id="ovDataset" class="ov-dataset">' + WB.esc(WB.state.dataset_label || '本机默认数据库') + '</span></div>' +
-      '<h2>今日生产与物流一屏总览</h2>' +
-      '<p>先看当日生产、实绩与物流摘要，再沿在修车辆修程跟进；最近工作可直接回到原位置继续。</p>' +
-      '</div>' +
-      '<div class="ov-quick-actions" aria-label="首屏快捷开始">' +
-      '<button type="button" class="wb-btn wb-btn-primary" data-ov-go="daily-ops">去今日排产</button>' +
-      '<button type="button" class="wb-btn" data-ov-go="review-calendar">去实绩回顾</button>' +
-      '<button type="button" class="wb-btn" data-ov-go="transport-dispatch">去运输求解</button>' +
-      '<button type="button" class="wb-btn" data-ov-go="foundation-config">导入资料 / 配参数</button>' +
-      '</div>' +
-      '<div class="ov-toolbar">' +
+      '<div class="ov-controls">' +
       '<label class="ov-date-field">查看日期 <input id="ovDate" class="wb-input" type="date" value="' + WB.esc(date) + '"></label>' +
+      '<button id="ovToday" type="button" class="wb-btn wb-btn-sm">今天</button>' +
       '<button id="ovRefresh" type="button" class="wb-btn wb-btn-sm">刷新总览</button>' +
-      '<span id="ovStamp" class="ov-stamp">正在读取…</span>' +
-      '</div>' +
-      '</section>' +
+      '<span id="ovStamp" class="ov-stamp"></span>' +
+      '<div class="ov-actions">' +
+      '<button type="button" class="wb-btn wb-btn-sm wb-btn-primary" data-ov-go="daily-ops">日常排产</button>' +
+      '<button type="button" class="wb-btn wb-btn-sm" data-ov-go="review-calendar" data-tab="review">实绩回顾</button>' +
+      '<button type="button" class="wb-btn wb-btn-sm" data-ov-go="review-calendar" data-tab="calendar">月度日历</button>' +
+      '<button type="button" class="wb-btn wb-btn-sm" data-ov-go="transport-dispatch">运输求解</button>' +
+      '</div></div>' +
       '<div id="ovError" class="wb-alert is-error" hidden></div>' +
       '<div id="ovNotice" class="wb-alert is-warn" hidden></div>' +
+      '<div id="dbKpis" class="db-kpi-grid"><div class="wb-empty">正在读取项目进度…</div></div>' +
+      '<div id="ovKpis" class="ov-stats"></div>' +
+      '<div class="db-main-grid">' +
+      '<section id="dbTodayPanel" class="wb-card"></section>' +
+      '<section id="dbCompletedPanel" class="wb-card"></section></div>' +
       '<section class="wb-card">' +
-      '<div class="wb-card-header"><div><h2 class="wb-card-title">当日核心指标</h2>' +
-      '<p class="wb-card-subtitle">生产安排、完成实绩与物流状态分开统计；草稿与未确认计划不算实绩。</p></div></div>' +
-      '<div id="ovKpis" class="wb-kpi-grid"><div class="wb-empty">正在读取当日摘要…</div></div>' +
-      '</section>' +
-      '<section class="wb-card">' +
-      '<div class="wb-card-header"><div><h2 class="wb-card-title">在修车辆修程与整体进度</h2>' +
-      '<p class="wb-card-subtitle">时间轴按自然日展示；空白日期表示没有确认生产记录，不推断为未完成。</p></div></div>' +
-      '<div id="ovProgressHead" class="ov-progress-head"><div class="wb-empty">正在读取车辆进度…</div></div>' +
+      '<h2 class="wb-card-title">近期车辆修程</h2>' +
       '<div id="ovGantt" class="ov-gantt"><div class="wb-empty">正在绘制修程时间轴…</div></div>' +
       '</section>' +
       '<section class="wb-card">' +
@@ -545,9 +449,15 @@
       '<div id="ovRecent" class="ov-recent"><div class="wb-empty">正在读取最近工作…</div></div>' +
       '</section>';
 
+    WB.dashboard.mount(container);
+    $('ovToday').onclick = function () { $('ovDate').value = todayIso(); loadOverview(); };
     container.querySelectorAll('[data-ov-go]').forEach(function (button) {
       button.onclick = function () {
-        WB.navigate(button.getAttribute('data-ov-go'), {});
+        const view = button.dataset.ovGo;
+        const params = view === 'daily-ops' ? { date: state.date } : {};
+        if (button.dataset.tab) params.tab = button.dataset.tab;
+        if (params.tab === 'calendar') params.month = state.date.slice(0, 7);
+        WB.navigate(view, params);
       };
     });
     const refresh = $('ovRefresh');
@@ -573,27 +483,19 @@
 
   async function onShow(params) {
     const p = params && typeof params === 'object' ? params : {};
-    if (p.date && /^\d{4}-\d{2}-\d{2}$/.test(String(p.date))) {
-      state.date = String(p.date);
-      if ($('ovDate')) $('ovDate').value = state.date;
-    }
-    if (!state.loaded) {
-      const dateInput = $('ovDate');
-      if (dateInput && !dateInput.value) dateInput.value = WB.state.date || todayIso();
-      await loadOverview();
-    } else {
-      await loadOverview();
-    }
+    $('ovDate').value = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : todayIso();
+    return loadOverview();
   }
 
   function onHide() {
-    /* 保留最近一次快照，返回总览时先即时展示再刷新。 */
+    state.request++;
   }
 
   WB.registerView('overview', {
-    title: '总览与进度',
+    title: '项目总览',
     mount: mount,
     onShow: onShow,
+    onRefresh: function () { return loadOverview(); },
     onHide: onHide,
   });
 })();

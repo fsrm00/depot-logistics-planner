@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 from datetime import date, datetime, time, timezone
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import quote
 from uuid import uuid4
@@ -34,6 +35,19 @@ PROJECT_SCAN_SKIP = {
     'delivery_drafts',
     'cad-pipeline-independent',
 }
+
+PROJECT_TRAIN_CAPACITY = 43
+
+
+def project_progress(archived_batches):
+    # A second overhaul of the same train is another batch, not another train.
+    ids = {str(b['train_id']).strip().removesuffix('车').strip().zfill(2)
+           for b in archived_batches if str(b.get('train_id') or '').strip()}
+    count = len(ids)
+    return {'capacity': PROJECT_TRAIN_CAPACITY, 'archived_trains': count,
+            'remaining_trains': max(0, PROJECT_TRAIN_CAPACITY - count),
+            'percent': round(100 * min(count, PROJECT_TRAIN_CAPACITY) / PROJECT_TRAIN_CAPACITY, 2)}
+
 
 PLAN_STATUS = {
     'confirmed': '已确认安排',
@@ -118,6 +132,7 @@ class PortalWorkspace:
             'env_mode_label': ENV_MODE_LABELS.get(mode, mode),
             'dataset_label': store.get_metadata('dataset_label') or '',
             'database_id': store.database_id,
+            'restart_required': store.restored,
             'domains': [
                 {'id': 'foundation', 'name': DOMAIN_NAMES['foundation'], 'path': '/foundation',
                  'description': 'CAD 导入整理、场地图纸/点位、计划与 BOM 导入核对'},
@@ -205,6 +220,11 @@ class PortalWorkspace:
                 'train_id': row.get('train_id'),
                 'batch_id': row.get('batch_id'),
                 'batch_label': row.get('batch_label'),
+                'batch_status': row.get('batch_status'),
+                'created_at': row.get('created_at'),
+                'last_actual_date': row.get('last_actual_date'),
+                'completed_date': row.get('completed_date'),
+                'delivered_date': row.get('delivered_date'),
                 'source_modes': row.get('source_modes') or [],
                 'total': row.get('total'),
                 'completed': row.get('completed'),
@@ -699,6 +719,127 @@ class PortalWorkspace:
         return {'kind': 'cad', 'id': identifier, 'path': str(target),
                 'workspace': workspace, 'saved_path': str(target)}
 
+    def dashboard(self, data):
+        from persistence.local_store import ENV_MODE_LABELS
+        sys_today = self._day((data or {}).get('date')) if (data or {}).get('date') else today()
+        store = self.owner.delivery.local_store
+        mode = store.env_mode()
+        prod = self.owner.production_data
+        archive = prod.archive_list({})
+        active_batches = archive.get('active_batches') or []
+        archived_batches = archive.get('archived_batches') or []
+        all_batches = active_batches + archived_batches
+        total_scope = sum(int(b.get('total') or 0) for b in all_batches)
+        total_completed = sum(int(b.get('completed') or 0) for b in all_batches)
+        overall_percent = round(total_completed * 100 / total_scope, 1) if total_scope else None
+
+        today_plans, today_ops = [], []
+        today_deliveries = {'total': 0, 'delivered': 0, 'received': 0, 'in_transit': 0, 'pending': 0, 'failed': 0}
+        today_trains = set()
+        recent_completed = []
+        total_reviewed_plans = 0
+        with store.connection() as con:
+            total_reviewed_plans = con.execute("SELECT count(*) FROM plans WHERE status='reviewed'").fetchone()[0]
+            rows = con.execute(
+                "SELECT * FROM plans WHERE plan_date=? AND status<>'withdrawn' ORDER BY created_at DESC",
+                (sys_today,),
+            ).fetchall()
+            for r in rows:
+                info = prod._plan_info(con, r)
+                today_plans.append(info)
+                for tid in info.get('train_ids') or []:
+                    today_trains.add(str(tid))
+                asgs = con.execute(
+                    'SELECT a.*, t.name, b.train_id FROM assignments a '
+                    'JOIN tasks t ON t.id=a.task_id JOIN batches b ON b.id=t.batch_id '
+                    'WHERE a.plan_id=? AND a.active=1 ORDER BY a.start_hour, b.train_id, a.rowid',
+                    (r['id'],),
+                ).fetchall()
+                for asg in asgs:
+                    cars = json.loads(asg['cars_json'])
+                    actuals = {
+                        c['car']: c['status']
+                        for c in con.execute('SELECT car, status FROM car_actuals WHERE assignment_id=?', (asg['id'],))
+                    }
+                    today_ops.append({
+                        'plan_id': r['id'], 'plan_status': r['status'],
+                        'train_id': asg['train_id'], 'name': asg['name'],
+                        'cars': cars, 'start_hour': asg['start_hour'], 'end_hour': asg['end_hour'],
+                        'completed_cars': sorted(c for c, st in actuals.items() if st == 'completed'),
+                        'blocked_cars': sorted(c for c, st in actuals.items() if st == 'blocked'),
+                        'in_progress_cars': sorted(c for c, st in actuals.items() if st == 'in_progress'),
+                        'not_started_cars': sorted(c for c, st in actuals.items() if st == 'not_started'),
+                    })
+                for alloc in con.execute('SELECT status,planned_qty,received_qty FROM allocations WHERE plan_id=?', (r['id'],)):
+                    today_deliveries['total'] += 1
+                    if Decimal(alloc['received_qty']) == Decimal(alloc['planned_qty']) > 0:
+                        today_deliveries['received'] += 1
+                    st = alloc['status']
+                    if st in today_deliveries:
+                        today_deliveries[st] += 1
+            rev_rows = con.execute(
+                "SELECT p.*, r.confirmed_json FROM plans p JOIN reviews r ON r.plan_id=p.id "
+                "WHERE p.status='reviewed' AND r.confirmed_json IS NOT NULL "
+                "ORDER BY p.plan_date DESC, r.updated_at DESC LIMIT 6"
+            ).fetchall()
+            for rr in rev_rows:
+                info = prod._plan_info(con, rr)
+                actual = json.loads(rr['confirmed_json'])
+                prods = actual.get('production') or []
+                done_cars = sum(1 for item in prods if item.get('status') == 'completed')
+                blocked_cars = sum(1 for item in prods if item.get('status') == 'blocked')
+                recent_completed.append({
+                    'plan_id': rr['id'], 'display_name': info['display_name'],
+                    'plan_date': rr['plan_date'], 'actual_date': actual.get('actual_date') or rr['plan_date'],
+                    'train_ids': info['train_ids'], 'op_count': info['op_count'],
+                    'completed_cars': done_cars, 'total_cars': len(prods), 'blocked_cars': blocked_cars,
+                })
+
+        day_prod = self._day_production(sys_today)
+        backlog_data = prod.backlog({}).get('tasks') or []
+        selectable_backlog = [t for t in backlog_data if t.get('available_cars')]
+        blocked_backlog = sum(1 for t in selectable_backlog if t.get('blocked_cars') or t.get('status') == 'blocked')
+        overdue_backlog = sum(1 for t in selectable_backlog if t.get('planned_end_date') and t['planned_end_date'] < sys_today)
+
+        return {
+            'date': sys_today,
+            'weekday': '一二三四五六日'[date.fromisoformat(sys_today).weekday()],
+            'timezone': 'Asia/Shanghai',
+            'env_mode': mode,
+            'env_mode_label': ENV_MODE_LABELS.get(mode, mode),
+            'dataset_label': store.get_metadata('dataset_label') or '',
+            'generated_at': datetime.now(SHANGHAI).isoformat(timespec='seconds'),
+            'project_progress': project_progress(archived_batches),
+            'completed_work': {
+                'archived_count': len(archived_batches),
+                'active_count': len(active_batches),
+                'total_scope_cars': total_scope,
+                'total_completed_cars': total_completed,
+                'overall_percent': overall_percent,
+                'total_reviewed_plans': total_reviewed_plans,
+                'total_records': int(archive.get('total_records') or 0),
+                'archived_batches': archived_batches[:8],
+                'active_batches': active_batches[:8],
+                'recent_completed_plans': recent_completed,
+            },
+            'today_work': {
+                'date': sys_today,
+                'plan_count': len(today_plans),
+                'reviewed_count': sum(1 for p in today_plans if p['status'] == 'reviewed'),
+                'pending_review_count': sum(1 for p in today_plans if p['status'] == 'confirmed'),
+                'draft_count': int(day_prod.get('draft_count') or 0),
+                'train_ids': sorted(today_trains),
+                'plans': today_plans,
+                'operations': today_ops,
+                'deliveries': today_deliveries,
+                'backlog_alerts': {
+                    'selectable': len(selectable_backlog),
+                    'blocked': blocked_backlog,
+                    'overdue': overdue_backlog,
+                },
+            },
+        }
+
     # ------------------------------------------------------------------ #
     # dispatch
     # ------------------------------------------------------------------ #
@@ -706,6 +847,8 @@ class PortalWorkspace:
         require(isinstance(data, dict), 'INVALID_SCHEMA', '请求须为JSON对象')
         if route == 'overview':
             return self.overview(data)
+        if route == 'dashboard':
+            return self.dashboard(data)
         if route == 'recent':
             return self.recent(data)
         if route == 'resume':

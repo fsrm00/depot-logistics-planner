@@ -43,6 +43,44 @@ class DataScenarios(unittest.TestCase):
                 'deliveries': [{'allocation_id': a['allocation_id'], 'delivered_qty': a['planned_qty'] if complete else '0',
                                 'received_qty': '0', 'status': 'delivered' if complete else 'failed'} for a in detail['deliveries']]}
 
+    def test_build_by_confirmed_id_reopens_sql_and_rejects_stale_versions(self):
+        plan = self.confirm()
+        request = dict(confirmed_plan_id=plan['plan_id'], confirmed_plan_revision=plan['revision'])
+        self.owner.local_store.close_all()
+        reopened = DeliveryWorkspace(self.root)
+        self.addCleanup(reopened.local_store.close_all)
+        with self.assertRaises(DataError) as err:
+            reopened.dispatch('daily/build-confirmed', dict(request, confirmed_plan_revision=0))
+        self.assertEqual(err.exception.issue['code'], 'REVISION_CONFLICT')
+        self.assertFalse(reopened.list_snapshots())
+        built = reopened.dispatch('daily/build-confirmed', dict(request, trains=[], plan_date='2020-01-01'))
+        self.assertTrue(built['ready'])
+        self.assertNotIn('snapshot', built)
+        reopened.local_store.close_all()
+        another = DeliveryWorkspace(self.root)
+        self.addCleanup(another.local_store.close_all)
+        from services.plant_workspace_service import PlantWorkspace
+        plant = PlantWorkspace(self.root, delivery_workspace=another)
+        case = plant.list_cases()['cases'][0]
+        self.assertEqual(case['case_id'], 'delivery:' + built['snapshot_id'])
+        self.assertEqual(case['plan_id'], plan['plan_id'])
+        self.assertEqual(case['revision'], 1)
+        self.assertIn('2026-12-09', case['label'])
+        self.assertIn('07车', case['label'])
+        loaded = plant.load_case({'case_id': case['case_id']})
+        self.assertEqual(loaded['provenance']['daily_plan']['plan_date'], self.state['plan_date'])
+        self.assertEqual(len(loaded['snapshot']['tasks']), built['task_count'])
+        identity = dict(problem_id=loaded['problem_id'], input_hash=loaded['input_hash'],
+                        delivery_snapshot_id=built['snapshot_id'])
+        other = plant.dispatch('preflight', dict(identity, delivery_snapshot_id='other'))
+        self.assertEqual(other['checks'][0]['status'], 'blocked')
+        desired = not loaded['snapshot']['features'].get('consolidation', False)
+        result = plant.dispatch('configure_consolidation', dict(identity, enable_consolidation=desired))
+        self.assertEqual(result['snapshot']['features']['consolidation'], desired)
+        self.assertEqual(result['provenance']['confirmed_plan_id'], plan['plan_id'])
+        self.assertEqual(result['provenance']['delivery_snapshot_id'], built['snapshot_id'])
+        self.assertEqual(another.get_snapshot(built['snapshot_id'])['input_hash'], loaded['input_hash'])
+
     def test_vehicle_progress_unique_scope_and_staggered_train_spans(self):
         first = deepcopy(self.state)
         first['trains'][1]['selections'] = []
@@ -419,6 +457,57 @@ class DataScenarios(unittest.TestCase):
         task = next(t for t in self.service.backlog({})['tasks'] if t['status'] == 'needs_review')
         verified = self.service.set_scope({'task_id': task['task_id'], 'cars': [1, 6], 'reason': '按适用编组核对'})
         self.assertEqual(verified['task']['available_cars'], [1, 6])
+
+    def test_restore_rechecks_live_revision_and_assignment_times(self):
+        plan = self.confirm()
+        state = dict(deepcopy(self.state), confirmed_plan=plan)
+        for end, expected in [(2, True), (3, False)]:
+            state['trains'][0]['selections'][0]['end_hour'] = end
+            self.daily.dispatch('save', {'draft_name': '跨版排产', 'state': state})
+            result = self.daily.dispatch('restore', {'draft_name': '跨版排产'})
+            self.assertIs(result['confirmation_current'], expected)
+            state = result['state']
+        self.daily.dispatch('confirm', {'state': state, 'request_id': uuid4().hex,
+            'plan_id': plan['plan_id'], 'base_revision': plan['revision']})
+        from delivery_api import DeliveryApiError
+        with self.assertRaisesRegex(DeliveryApiError, '计划已更新'):
+            self.daily.dispatch('restore', {'draft_name': '跨版排产'})
+
+    def test_partial_delivery_draft_never_changes_effective_review(self):
+        pid = self.confirm()['plan_id']
+        payload = self.payload(pid)
+        payload['deliveries'][0].update(status='', delivered_qty='0.5', received_qty='')
+        saved = self.service.review(payload)
+        self.assertTrue(saved['plan']['has_draft'])
+        self.assertIsNone(saved['effective_review'])
+        self.assertEqual(saved['review']['deliveries'][0], payload['deliveries'][0])
+        with self.assertRaises(DataError):
+            self.service.review(dict(payload, base_version=1, request_id=uuid4().hex), True)
+        approved = self.service.review(self.payload(pid), True)
+        self.assertEqual(approved['effective_review']['version'], 2)
+        correction = self.payload(pid, False)
+        correction['reason'] = ''
+        draft = self.service.review(correction)
+        self.assertEqual(draft['effective_review'], approved['effective_review'])
+        self.assertTrue(draft['plan']['has_draft'])
+        self.assertEqual(draft['review']['version'], 3)
+        self.assertTrue(all(b['pending_plan_count'] == 1 for b in self.service.archive_list({})['active_batches']))
+        with self.assertRaisesRegex(DataError, '更正'):
+            self.service.review(dict(correction, base_version=3, request_id=uuid4().hex), True)
+        with self.assertRaisesRegex(DataError, '二次确认'):
+            self.service.delete_plan({'plan_id': pid})
+
+    def test_partial_work_is_not_delivery(self):
+        pid = self.confirm()['plan_id']
+        self.service.review(self.payload(pid), True)
+        rows = self.service.archive_list({})['active_batches']
+        for row in rows:
+            self.assertFalse(row['can_archive'])
+            self.assertIsNone(row['delivered_date'])
+            self.assertEqual(row['pending_plan_count'], 0)
+            self.assertTrue(row['archive_block_reason'])
+            with self.assertRaises(DataError):
+                self.service.archive_batch({'batch_id': row['batch_id']})
 
     def test_restore_draft_from_database_when_legacy_folder_missing(self):
         self.daily.dispatch('save', {'state': self.state, 'draft_name': '中文日计划'})

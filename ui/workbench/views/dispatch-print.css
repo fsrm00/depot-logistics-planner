@@ -25,6 +25,13 @@
   grid-column: span 2;
 }
 
+.td-plan-source { margin-bottom: 12px; }
+.td-plan-source summary { cursor: pointer; color: var(--wb-primary); font-size: 13px; font-weight: 600; }
+.td-plan-source[open] { background: var(--wb-surface-alt); border-radius: 8px; padding: 10px; }
+.td-plan-source .td-inline { align-items: flex-end; margin: 8px 0; }
+.td-plan-source .wb-field { flex: 1 1 250px; min-width: 0; }
+.td-plan-source .wb-field .wb-select { flex: none; width: 100%; }
+#tdPlanHint { font-size: 13px; overflow-wrap: anywhere; color: var(--wb-text-secondary); }
 .td-inline {
   display: flex;
   flex-wrap: wrap;
@@ -37,6 +44,20 @@
 .td-inline .wb-input {
   flex: 1 1 150px;
   min-width: 0;
+}
+
+.td-input-error {
+  color: var(--wb-danger);
+  font-size: 13px;
+}
+
+.td-input-error:empty,
+.td-replay [hidden] {
+  display: none !important;
+}
+
+.td-view .wb-input[aria-invalid="true"] {
+  border-color: var(--wb-danger);
 }
 
 .td-check {
@@ -582,18 +603,16 @@
   content: "▾ ";
 }
 
-.td-replay-sub {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--wb-text-secondary);
-}
-
 .td-replay-body {
   margin-top: 10px;
 }
 
+.td-replay-body .wb-iframe-wrap {
+  margin-top: 8px;
+}
+
 .td-replay-body .wb-iframe {
-  height: 680px;
+  height: 320px; /* 初次载入后由同源回放页按实际内容高度更新 */
 }
 
 .td-replay-hint {
@@ -623,9 +642,6 @@
   }
   .td-kpis {
     grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
-  }
-  .td-replay-body .wb-iframe {
-    height: 520px;
   }
 }
 
@@ -659,10 +675,6 @@
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
-  .td-sheet-table {
-    font-size: 11.5px;
-    min-width: 520px;
-  }
   .td-sheet-table th,
   .td-sheet-table td {
     padding: 3px 5px;
@@ -670,12 +682,50 @@
   .td-map-map-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  .td-replay-body .wb-iframe {
-    height: 460px;
-  }
   .td-sign-row {
     gap: 6px 14px;
   }
+}
+
+@media screen and (max-width: 768px) {
+  .td-view .td-table-scroll { overflow: visible; }
+  .td-view .td-table-scroll :is(table, caption, tbody, tr, td) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .td-view .td-table-scroll thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .td-view .td-table-scroll tr {
+    border: 1px solid var(--wb-border);
+    border-radius: 6px;
+    margin-bottom: 8px;
+    padding: 4px 0;
+  }
+  .td-view .td-table-scroll td {
+    border: 0;
+    padding: 3px 8px;
+    text-align: left;
+  }
+  .td-view .td-table-scroll td[data-label] {
+    display: grid;
+    grid-template-columns: 6.5em minmax(0, 1fr);
+    gap: 6px;
+    justify-items: start;
+  }
+  .td-view .td-table-scroll td[data-label]::before {
+    content: attr(data-label);
+    color: var(--wb-text-secondary);
+    font-weight: 600;
+  }
+  .td-trip-code, .td-sheet-page { overflow-wrap: anywhere; }
 }
 
 @media (max-width: 430px) {
@@ -698,6 +748,9 @@
   size: A4 portrait;
   margin: 12mm 10mm;
 }
+
+#tdJumpSheets[hidden] { display: none !important; }
+#tdSheetsCard { scroll-margin-top: calc(var(--wb-actual-topbar-h, var(--wb-topbar-h)) + 12px); }
 
 @media print {
   #view-transport-dispatch:not([hidden]) .td-view > .wb-card:not(#tdSheetsCard),
@@ -801,25 +854,48 @@
   }
 
   body.td-print-mode .td-sheet-head {
+    break-inside: avoid;
+    page-break-inside: avoid;
     break-after: avoid;
     page-break-after: avoid;
   }
 
   body.td-print-mode .td-trip-head,
   body.td-print-mode .td-stop-head {
+    break-inside: avoid;
+    page-break-inside: avoid;
     break-after: avoid;
     page-break-after: avoid;
   }
 
-  body.td-print-mode .td-trip {
-    break-inside: auto;
+  body.td-print-mode .td-view { display: block; }
+  body.td-print-mode .td-stop { break-inside: avoid; }
+  body.td-print-mode .td-stop-task,
+  body.td-print-mode .td-sheet-table caption { break-after: avoid; }
+  body.td-print-mode .td-stop {
+    padding: 4px;
+    margin-top: 4px;
   }
+  body.td-print-mode .td-stop th:nth-child(1) { width: 20%; }
+  body.td-print-mode .td-stop th:nth-child(2) { width: 35%; }
+  body.td-print-mode .td-stop th:nth-child(3),
+  body.td-print-mode .td-stop th:nth-child(4) { width: 9%; }
+  body.td-print-mode .td-stop th:nth-child(5) { width: 12%; }
+  body.td-print-mode [data-td-sheet="picking"] .td-sheet-table th:nth-child(1) { width: 17%; }
+  body.td-print-mode [data-td-sheet="picking"] .td-sheet-table th:nth-child(2) { width: 23%; }
+  body.td-print-mode [data-td-sheet="picking"] .td-sheet-table th:nth-child(3) { width: 13%; }
+  body.td-print-mode [data-td-sheet="picking"] .td-sheet-table th:nth-child(4) { width: 7%; }
+  body.td-print-mode [data-td-sheet="picking"] .td-sheet-table th:nth-child(5) { width: 40%; }
 
   body.td-print-mode .td-sheet-table {
-    font-size: 10pt;
+    font-size: 9pt;
+    line-height: 1.25;
     table-layout: fixed;
     width: 100% !important;
   }
+
+  body.td-print-mode .td-sheet-table th,
+  body.td-print-mode .td-sheet-table td { padding: 2px 4px; }
 
   body.td-print-mode .td-sheet-table thead {
     display: table-header-group;
@@ -843,7 +919,9 @@
   body.td-print-mode .td-sign-row {
     break-inside: avoid;
     page-break-inside: avoid;
-    margin-top: 10mm;
+    margin-top: 5mm;
+    break-before: avoid;
+    gap: 6px 12px;
   }
 
   body.td-print-mode .td-sheet-banner,

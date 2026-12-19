@@ -112,3 +112,71 @@ def open_map(store, map_id):
     project = store.get_document(NATIVE_NAMESPACE, map_id.strip())
     require(isinstance(project, dict), 'INVALID_MAP', '地图库正文不是原生项目字典')
     return project
+
+
+def rename_map(store, map_id, new_name):
+    """调整地图库中指定版本的名称（保持 id 不变，避免破坏既有参数模板绑定）。"""
+    mid = str(map_id or '').strip()
+    clean = str(new_name or '').strip()
+    require(bool(mid), 'INVALID_MAP_ID', '缺少地图库版本 id')
+    require(bool(clean) and len(clean) <= 120, 'INVALID_MAP_NAME', '地图名称须为 1～120 个字符')
+    updated_entry = None
+    with store.write() as con:
+        for project_id in store.document_keys(INDEX_NAMESPACE):
+            versions = _index_versions(store, str(project_id), con=con)
+            changed = False
+            for item in versions:
+                if item.get('id') == mid:
+                    item['name'] = clean
+                    updated_entry = dict(item)
+                    changed = True
+            if changed:
+                store.put_document_in_tx(con, INDEX_NAMESPACE, str(project_id), dict(
+                    project_id=str(project_id), updated_at=_now(), versions=versions))
+        require(updated_entry is not None, 'MAP_NOT_FOUND', '地图库版本不存在')
+        if store.has_document_in_tx(con, NATIVE_NAMESPACE, mid):
+            project = dict(store.get_document_in_tx(con, NATIVE_NAMESPACE, mid))
+            project['name'] = clean
+            if isinstance(project.get('layout'), dict):
+                project['layout'] = dict(project['layout'], name=clean)
+            store.put_document_in_tx(con, NATIVE_NAMESPACE, mid, project)
+    store.clear_cache()
+    return _public(updated_entry)
+
+
+def delete_map(store, map_id, *, force=False):
+    """删除地图库中指定版本；若被未归档参数模板引用且未强制删除则提示引用关系。"""
+    mid = str(map_id or '').strip()
+    require(bool(mid), 'INVALID_MAP_ID', '缺少地图库版本 id')
+    target_path = PATH_PREFIX + mid
+    if not force:
+        refs = []
+        for k in store.document_keys('parameters'):
+            p = store.get_document('parameters', k)
+            if p.get('archived'):
+                continue
+            mpath = ((p.get('overlay_params') or {}).get('map_binding') or {}).get('map_path')
+            if mpath == target_path:
+                refs.append(str(p.get('name') or k[:8]))
+        require(not refs, 'MAP_IN_USE',
+                '该地图正被参数模板引用：' + '、'.join(refs[:5]) + '；请先调整对应模板的绑定地图后再删')
+    removed = False
+    still_indexed = False
+    with store.write() as con:
+        for project_id in list(store.document_keys(INDEX_NAMESPACE)):
+            versions = _index_versions(store, str(project_id), con=con)
+            kept = [item for item in versions if item.get('id') != mid]
+            if len(kept) != len(versions):
+                removed = True
+                if kept:
+                    store.put_document_in_tx(con, INDEX_NAMESPACE, str(project_id), dict(
+                        project_id=str(project_id), updated_at=_now(), versions=kept))
+                else:
+                    store.delete_document_in_tx(con, INDEX_NAMESPACE, str(project_id))
+            if any(item.get('id') == mid for item in kept):
+                still_indexed = True
+        require(removed, 'MAP_NOT_FOUND', '地图库版本不存在')
+        if not still_indexed:
+            store.delete_document_in_tx(con, NATIVE_NAMESPACE, mid)
+    store.clear_cache()
+    return dict(deleted=True, id=mid)

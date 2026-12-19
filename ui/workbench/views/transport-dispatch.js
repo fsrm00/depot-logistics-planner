@@ -116,7 +116,8 @@
     mapDefaultPath: '',
     defaultRoutingMode: 'planned_roads',
     mounted: false,
-    bootstrapped: false,
+    opening: null,
+    plans: [],
     busy: false,
     caseId: '',
     loaded: null,
@@ -130,6 +131,7 @@
     sheets: null,
     sheetsLoading: false,
     solving: false,
+    solveGuard: false,
     cancelRequested: false,
     startedAt: 0,
     elapsedMs: 0,
@@ -247,14 +249,13 @@
     const engineEl = $('tdEngine');
     const engine = engineEl && engineEl.value ? engineEl.value : 'ortools_cpsat';
     const limitEl = $('tdTimeLimit');
-    let limit = limitEl ? Number(limitEl.value) : DEFAULT_TIME_LIMIT;
-    if (!Number.isFinite(limit) || limit < 0.5 || limit > 60) {
-      limit = DEFAULT_TIME_LIMIT;
-      if (limitEl && document.activeElement !== limitEl) limitEl.value = String(DEFAULT_TIME_LIMIT);
-    }
+    const limit = limitEl ? Number(limitEl.value) : DEFAULT_TIME_LIMIT;
+    const speed = Number($('tdSpeedInput').value);
+    const speedError = !Number.isFinite(speed) || speed <= 0 ? '行车速度必须大于 0 m/s。' : '';
+    const limitError = !Number.isFinite(limit) || limit < 0.5 || limit > 60 ? '时间上限须在 0.5 至 60 秒之间。' : '';
     const checkEl = $('tdConsolidation');
     const consolidation = Boolean(checkEl && checkEl.checked) && engine !== 'greedy_baseline';
-    return { engine: engine, timeLimit: limit, consolidation: consolidation };
+    return { engine, timeLimit: limit, consolidation, speedError, limitError };
   }
 
   function toggleButton(id, disabled) {
@@ -286,14 +287,21 @@
       '<section class="wb-card no-print" id="tdControls">' +
       '<div class="wb-card-header">' +
       '<div><h2 class="wb-card-title">求解控制台</h2>' +
-      '<p class="wb-card-subtitle">选择计划快照 → 绑定参考底图 → 配置引擎与时限 → 开始求解（250ms 读秒、800ms 轮询、可随时取消）</p></div>' +
+      '<p class="wb-card-subtitle">选择计划快照，核对车号与版本后开始求解。没有快照时可直接从已确认计划生成。</p></div>' +
       '<span class="wb-badge" id="tdEnvBadge">环境加载中</span>' +
       '</div>' +
+      '<details class="td-plan-source" id="tdPlanSource"><summary>从已确认计划生成快照</summary>' +
+      '<div class="td-inline"><div class="wb-field"><label for="tdPlan">生产安排</label><select id="tdPlan" class="wb-select"></select></div>' +
+      '<div class="wb-field"><label for="tdParameter">运输参数模板</label><select id="tdParameter" class="wb-select"></select></div>' +
+      '<button id="tdBuildPlan" type="button" class="wb-btn wb-btn-primary" disabled>生成并载入快照</button></div>' +
+      '<div id="tdPlanHint" role="status"></div></details>' +
       '<div class="td-toolbar-grid">' +
-      '<div class="wb-field td-field-wide"><label for="tdCaseSelect">求解输入案例（默认最新计划快照，内置基准收纳在分组底部）</label>' +
+      '<div class="wb-field td-field-wide"><label for="tdCaseSelect">求解输入案例 · 最新计划快照在前</label>' +
       '<div class="td-inline"><select id="tdCaseSelect" class="wb-select" aria-label="求解输入案例"></select>' +
       '<button id="tdRefreshCases" class="wb-btn wb-btn-sm" type="button">刷新清单</button>' +
-      '<button id="tdLoadCase" class="wb-btn wb-btn-primary wb-btn-sm" type="button">载入案例</button></div></div>' +
+      '<button id="tdLoadCase" class="wb-btn wb-btn-primary wb-btn-sm" type="button">载入案例</button>' +
+      '<button id="tdRenameCase" class="wb-btn wb-btn-sm" type="button" disabled title="内置基准算例不可重命名">重命名</button>' +
+      '<button id="tdDeleteCase" class="wb-btn wb-btn-sm wb-btn-danger" type="button" disabled title="内置基准算例不可删除">删除</button></div></div>' +
       '<div class="wb-field td-field-wide"><label for="tdMapSelect">参考底图（只读叠加，不改写原始地图文件）</label>' +
       '<div class="td-inline"><select id="tdMapSelect" class="wb-select" aria-label="参考底图"></select>' +
       '<button id="tdBindMap" class="wb-btn wb-btn-sm" type="button">绑定并应用路由</button>' +
@@ -302,16 +310,19 @@
       routingOptions +
       '</select></div>' +
       '<div class="wb-field"><label for="tdSpeedInput">行车速度（m/s）</label>' +
-      '<input id="tdSpeedInput" class="wb-input" type="number" min="0.1" step="0.1" value="1.5"></div>' +
+      '<input id="tdSpeedInput" class="wb-input" type="number" min="0" step="any" value="1.5" aria-describedby="tdSpeedError" required>' +
+      '<span id="tdSpeedError" class="td-input-error" role="alert"></span></div>' +
       '<div class="wb-field"><label for="tdEngine">求解引擎</label><select id="tdEngine" class="wb-select">' +
       engineOptions +
       '</select></div>' +
       '<div class="wb-field"><label for="tdTimeLimit">时间上限（秒，0.5–60）</label>' +
-      '<input id="tdTimeLimit" class="wb-input" type="number" min="0.5" max="60" step="0.5" value="20"></div>' +
+      '<input id="tdTimeLimit" class="wb-input" type="number" min="0.5" max="60" step="any" value="20" aria-describedby="tdLimitError" required>' +
+      '<span id="tdLimitError" class="td-input-error" role="alert"></span></div>' +
       '<label class="td-check" for="tdConsolidation"><input id="tdConsolidation" type="checkbox" checked> 启用多单拼载（一车多站）</label>' +
       '</div>' +
       '<div class="td-solve-line">' +
       '<button id="tdSolve" class="wb-btn wb-btn-primary" type="button">开始求解</button>' +
+      '<button id="tdJumpSheets" class="wb-btn" type="button" hidden>查看配送单 / 拣货单 ↓</button>' +
       '<button id="tdCancelSolve" class="wb-btn" type="button" disabled>取消求解</button>' +
       '<span id="tdSolveClock" class="td-clock" role="timer" aria-live="off">00:00.0</span>' +
       '<div class="td-progress" id="tdProgress"><span></span></div>' +
@@ -321,11 +332,11 @@
       '</section>' +
       '<details class="wb-card td-replay no-print" id="tdReplayCard">' +
       '<summary>可视化轨迹与时间线回放（1m 网格逐格避障动画）</summary>' +
-      '<p class="td-replay-sub">求解完成后自动展开并直接渲染当前方案的厂房底图轨迹与时间线（纯只读可视化，无重复求解表单）。</p>' +
       '<div class="td-replay-body">' +
       '<div class="wb-row no-print"><button id="tdReplayRefresh" class="wb-btn wb-btn-sm" type="button">刷新轨迹画布</button>' +
-      '<span class="td-replay-hint" id="tdReplayHint">求解后自动载入对应 run 的轨迹画布。</span></div>' +
-      '<div class="wb-iframe-wrap" style="margin-top:8px"><iframe id="tdReplayFrame" class="wb-iframe" title="厂房网格轨迹回放" loading="lazy"></iframe></div>' +
+      '<span class="td-replay-hint" id="tdReplayHint" role="status"></span>' +
+      '<button id="tdReplayGo" class="wb-btn wb-btn-sm" type="button">返回求解控制台</button></div>' +
+      '<div class="wb-iframe-wrap" hidden><iframe id="tdReplayFrame" class="wb-iframe" title="厂房网格轨迹回放" loading="lazy"></iframe></div>' +
       '</div>' +
       '</details>' +
       '<section id="tdConclusionHost" aria-live="polite"></section>' +
@@ -365,11 +376,18 @@
   }
 
   function bindShellEvents(el) {
+    $('tdPlanSource').ontoggle = function () {
+      if (this.open) refreshPlans();
+    };
+    $('tdBuildPlan').onclick = buildPlan;
+    $('tdPlan').onchange = describePlan;
     const refreshCases = $('tdRefreshCases');
     if (refreshCases) {
       refreshCases.addEventListener('click', async function () {
         try {
-          await refreshCaseList();
+          await refreshCaseList($('tdCaseSelect').value);
+          if ($('tdPlanSource').open) await refreshPlans();
+          renderAll();
           WB.toast('案例清单已刷新（' + state.cases.length + ' 项）', 'ok', 2200);
         } catch (err) {
           state.error = { title: '刷新案例清单失败', message: describeError(err) };
@@ -387,11 +405,20 @@
       });
     }
 
+    const renameCaseBtn = $('tdRenameCase');
+    if (renameCaseBtn) {
+      renameCaseBtn.addEventListener('click', renameSelectedCase);
+    }
+
+    const deleteCaseBtn = $('tdDeleteCase');
+    if (deleteCaseBtn) {
+      deleteCaseBtn.addEventListener('click', deleteSelectedCase);
+    }
+
     const caseSel = $('tdCaseSelect');
     if (caseSel) {
       caseSel.addEventListener('change', function () {
-        renderConclusion();
-        updateControls();
+        renderAll();
       });
     }
 
@@ -424,14 +451,28 @@
       });
     }
 
-    const limit = $('tdTimeLimit');
-    if (limit) limit.addEventListener('change', function () { refreshPreflight(); });
+    $('tdSpeedInput').addEventListener('input', updateControls);
+    $('tdTimeLimit').addEventListener('input', updateControls);
+    $('tdTimeLimit').addEventListener('change', refreshPreflight);
+    $('tdMapSelect').addEventListener('change', function () {
+      if (state.mapping) {
+        state.mapping = null;
+        state.notice = '';
+        renderAll();
+      }
+    });
 
     const consolidation = $('tdConsolidation');
     if (consolidation) consolidation.addEventListener('change', function () { updateControls(); });
 
     const solveBtn = $('tdSolve');
     if (solveBtn) solveBtn.addEventListener('click', startSolve);
+    $('tdJumpSheets').addEventListener('click', function () {
+      const card = $('tdSheetsCard');
+      card.tabIndex = -1;
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: 'start' });
+    });
 
     const cancelBtn = $('tdCancelSolve');
     if (cancelBtn) cancelBtn.addEventListener('click', cancelSolve);
@@ -464,6 +505,10 @@
     const goReview = $('tdGoReview');
     if (goReview) goReview.addEventListener('click', goReviewPage);
 
+    $('tdReplayGo').onclick = function () {
+      $('tdControls').scrollIntoView({ block: 'start' });
+      $('tdCaseSelect').focus({ preventScroll: true });
+    };
     const replayRefresh = $('tdReplayRefresh');
     if (replayRefresh) {
       replayRefresh.addEventListener('click', function () {
@@ -473,12 +518,20 @@
     }
 
     el.addEventListener('click', onContainerClick);
+    window.addEventListener('beforeprint', function () {
+      if (WB.state.currentView === 'transport-dispatch' && state.sheets) {
+        document.body.classList.add('td-print-mode');
+      }
+    });
+    window.addEventListener('afterprint', function () {
+      document.body.classList.remove('td-print-mode');
+    });
     el.addEventListener(
       'toggle',
       function (event) {
         const target = event.target;
         if (!target || !target.id) return;
-        if (target.id === 'tdPreflightRow') state.preflightOpen = Boolean(target.open);
+        if (target.id === 'tdPreflightRow') state.preflightOpen = Boolean(state.preflight?.ready && target.open);
         else if (target.id === 'tdEstimatesRow') state.estimatesOpen = Boolean(target.open);
         else if (target.id === 'tdReplayCard' && target.open) ensureReplay(false);
       },
@@ -494,6 +547,7 @@
       const tab = trigger.getAttribute('data-tab');
       if (tab === 'dispatch' || tab === 'picking') {
         state.tab = tab;
+        WB.replaceParams({ ...WB.state.viewParams, focus: 'sheets', tab });
         renderSheets();
         updateControls();
       }
@@ -501,7 +555,17 @@
     }
     if (action === 'nav') {
       const view = trigger.getAttribute('data-view');
-      if (view) WB.navigate(view, {});
+      const tab = trigger.getAttribute('data-tab');
+      if (view) WB.navigate(view, tab ? { tab: tab } : {});
+      return;
+    }
+    if (action === 'focus-map') {
+      if ($('tdControls')) $('tdControls').scrollIntoView({ block: 'start' });
+      if ($('tdMapSelect')) $('tdMapSelect').focus({ preventScroll: true });
+      return;
+    }
+    if (action === 'edit-map') {
+      WB.navigate('foundation-config', { tab: 'map' });
       return;
     }
     if (action === 'apply-map-mapping') {
@@ -536,6 +600,70 @@
         : mode === 'trial'
           ? '试运行环境：单据用于车间对照试运行'
           : '正式生产环境：现场正式台账';
+  }
+
+  function selectedPlan() {
+    return state.plans.find(p => p.plan_id === $('tdPlan').value);
+  }
+
+  function describePlan() {
+    const plan = selectedPlan();
+    const count = plan && state.cases.filter(c => c.plan_id === plan.plan_id && c.revision === plan.revision).length;
+    $('tdPlanHint').textContent = !plan ? '暂无可用的已确认生产安排，请先到日常排产中心确认。'
+      : (count ? '当前版本已有 ' + count + ' 份快照，可直接在下方选择。' : '当前版本尚无快照。') +
+        '新快照只包含仍需配送的物料。';
+    updateControls();
+  }
+
+  async function refreshPlans() {
+    const previous = $('tdPlan').value;
+    const parameter = $('tdParameter').value;
+    state.plans = [];
+    $('tdPlanHint').textContent = '正在读取已确认安排…';
+    $('tdPlan').replaceChildren();
+    $('tdParameter').replaceChildren();
+    updateControls();
+    try {
+      const [plans, params] = await Promise.all([WB.post('completion/plans', {}), WB.post('parameters/list', {})]);
+      state.plans = (plans.plans || []).filter(p => p.status === 'confirmed' && !p.readonly_reason && p.op_count);
+      state.plans.forEach(p => $('tdPlan').add(new Option(p.display_name + ' · Rev ' + p.revision + ' · ' + p.op_count + ' 道', p.plan_id)));
+      if (state.plans.some(p => p.plan_id === previous)) $('tdPlan').value = previous;
+      $('tdParameter').add(new Option('沿用确认时的参数（未指定则用合成参数）', ''));
+      (params.items || []).filter(p => !p.archived).forEach(p => $('tdParameter').add(new Option(p.name, p.id)));
+      if (parameter && Array.from($('tdParameter').options).some(o => o.value === parameter)) $('tdParameter').value = parameter;
+      describePlan();
+    } catch (error) {
+      $('tdPlanHint').textContent = '读取失败，请刷新清单。' + describeError(error);
+    }
+  }
+
+  async function buildPlan() {
+    const plan = selectedPlan();
+    if (!plan || state.busy || state.solving) return;
+    const request = { confirmed_plan_id: plan.plan_id, confirmed_plan_revision: plan.revision };
+    if ($('tdParameter').value) request.parameter_version_id = $('tdParameter').value;
+    state.busy = true;
+    updateControls();
+    const hint = $('tdPlanHint');
+    hint.textContent = '正在生成快照…';
+    try {
+      const built = await WB.post('delivery/daily/build-confirmed', request);
+      if (!built.ready) {
+        hint.textContent = built.message || (built.blocking_gaps || []).map(g => g.message || g.code).join('；') || '未生成快照，请核对计划。';
+        return;
+      }
+      const cid = 'delivery:' + built.snapshot_id;
+      await refreshCaseList(cid);
+      if (await loadCase(cid)) {
+        $('tdPlanSource').open = false;
+        hint.textContent = '';
+      } else hint.textContent = '快照已生成，载入失败，请刷新清单。';
+    } catch (error) {
+      hint.textContent = describeError(error);
+    } finally {
+      state.busy = false;
+      updateControls();
+    }
   }
 
   function groupCases() {
@@ -596,9 +724,77 @@
   }
 
   async function refreshCaseList(preferred) {
-    const data = await WB.get('plant/cases');
+    const data = await WB.post('plant/cases', {});
     state.cases = Array.isArray(data && data.cases) ? data.cases : [];
+    const hasCase = id => state.cases.some(item => item.case_id === id);
+    if (state.loaded && !hasCase(state.caseId)) {
+      clearCase();
+      state.error = { title: '原案例已移除', message: '请选择并载入其他案例。' };
+    } else if (state.solveResult && state.solveResult.run_id && !isSavedReplay() &&
+               !hasCase('run:' + state.solveResult.run_id)) {
+      Object.assign(state, { solveResult: null, sheets: null, replayDirty: true,
+        notice: '原求解记录已移除。可使用当前案例重新求解。' });
+    }
     populateCaseSelect(preferred || state.caseId);
+    updateControls();
+  }
+
+  async function renameSelectedCase() {
+    const sel = $('tdCaseSelect');
+    const caseId = sel ? sel.value : '';
+    if (!caseId || caseId.indexOf('builtin:') === 0) {
+      WB.toast('内置基准算例为只读，不能重命名', 'warn');
+      return;
+    }
+    const item = state.cases.find(function (c) { return c.case_id === caseId; });
+    const currentLabel = item ? textOf(item.label) : caseId;
+    const nextLabel = await WB.promptDialog({
+      title: '重命名求解案例 / 快照',
+      message: '为该排产快照或历史回放设置易识别的名称（不影响任务明细与求解参数）。',
+      label: '案例名称',
+      value: currentLabel,
+      placeholder: '例如：12月14日早班_06车配送快照',
+      maxLength: 120,
+    });
+    if (!nextLabel || nextLabel === currentLabel) return;
+    try {
+      await WB.post('plant/rename_case', { case_id: caseId, label: nextLabel });
+      await refreshCaseList(caseId);
+      WB.toast('案例名称已更新', 'ok');
+    } catch (err) {
+      WB.toast('重命名失败：' + describeError(err), 'error');
+    }
+  }
+
+  async function deleteSelectedCase() {
+    const sel = $('tdCaseSelect');
+    const caseId = sel ? sel.value : '';
+    if (!caseId || caseId.indexOf('builtin:') === 0) {
+      WB.toast('内置基准算例为只读，不能删除', 'warn');
+      return;
+    }
+    const item = state.cases.find(function (c) { return c.case_id === caseId; });
+    const label = item ? textOf(item.label) : caseId;
+    const confirmed = await WB.confirmDialog({
+      title: '删除求解案例 / 快照？',
+      message: '确认删除「' + label + '」？\n仅删除此求解快照或回放记录，不影响日常排产中已确认的计划与实绩台账。',
+      confirmText: '确认删除',
+      cancelText: '返回保留',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await WB.post('plant/delete_case', { case_id: caseId });
+      if (state.caseId === caseId) {
+        clearCase();
+        WB.replaceParams({ tab: state.tab });
+      }
+      await refreshCaseList('');
+      renderAll();
+      WB.toast('已删除案例：' + label, 'ok');
+    } catch (err) {
+      WB.toast('删除失败：' + describeError(err), 'error');
+    }
   }
 
   function populateMapSelect(preferred) {
@@ -613,7 +809,8 @@
     });
     const chunks = [];
     function option(item, suffix) {
-      return '<option value="' + esc(item.path) + '">' + esc(textOf(item.name) || item.path) + suffix + '</option>';
+      const missing = item.points && !item.points.length ? '（未配置业务点位）' : '';
+      return '<option value="' + esc(item.path) + '">' + esc(textOf(item.name) || item.path) + suffix + missing + '</option>';
     }
     if (workspace.length) {
       chunks.push('<optgroup label="工作区底图（' + workspace.length + '）">' + workspace.map(function (item) { return option(item, ''); }).join('') + '</optgroup>');
@@ -681,6 +878,18 @@
     return '';
   }
 
+  function caseName(id) {
+    const item = state.cases.find(c => c.case_id === id);
+    return item ? caseOptionLabel(item) : id;
+  }
+
+  function clearCase() {
+    ++state.preflightSeq;
+    Object.assign(state, { caseId: '', loaded: null, provenance: null, mapContext: null, preflight: null,
+      solveResult: null, sheets: null, replayDirty: true, mapping: null, notice: '' });
+    $('tdReplayCard').open = false;
+  }
+
   async function loadCase(caseId) {
     const cid = textOf(caseId).trim();
     if (!cid) {
@@ -697,21 +906,14 @@
     state.mapping = null;
     updateControls();
     try {
-      let loaded = null;
-      if (cid.indexOf('delivery:') === 0) {
-        const sid = cid.slice('delivery:'.length);
-        const record = await WB.get('delivery/snapshot', { snapshot_id: sid });
-        loaded = await WB.post('plant/load_case', {
-          snapshot: record.snapshot,
-          map_context: record.map_context || null,
-          provenance: record.provenance || null,
-        });
-        loaded.provenance = record.provenance || null;
-        loaded.map_context = loaded.map_context || record.map_context || null;
-      } else {
-        loaded = await WB.post('plant/load_case', { case_id: cid });
+      if (!state.cases.some(c => c.case_id === cid)) {
+        throw new Error('指定快照已删除或清单已变化，未切换到其他案例');
       }
-      loaded.case_id = cid;
+      const loaded = await WB.post('plant/load_case', { case_id: cid });
+      if (loaded.case_id !== cid) throw new Error('载入结果与所选案例不一致，请刷新清单');
+      if (WB.state.currentView === 'transport-dispatch') {
+        WB.replaceParams({ case_id: cid, tab: state.tab, focus: WB.state.viewParams.focus });
+      }
       state.caseId = cid;
       state.loaded = loaded;
       state.provenance = loaded.provenance || null;
@@ -719,17 +921,13 @@
       state.solveResult = loaded.saved_result || null;
       state.sheets = null;
       state.preflight = null;
+      state.preflightOpen = false;
       state.preflightSeq += 1;
       state.cancelRequested = false;
       state.elapsedMs = 0;
       state.startedAt = 0;
       state.replayDirty = true;
-      state.notice =
-        '已载入案例 ' +
-        textOf(loaded.problem_id) +
-        '（输入哈希 ' +
-        textOf(loaded.input_hash).slice(0, 12) +
-        '）；下一步可绑定底图或直接开始求解。';
+      state.notice = '';
       populateCaseSelect(cid);
       syncMapInputsFromContext();
       renderAll();
@@ -739,8 +937,10 @@
         renderAll();
         await maybeLoadSheets();
       }
-      WB.toast('案例已载入：' + textOf(loaded.problem_id), 'ok', 2600);
+      WB.toast('已载入 ' + caseName(cid), 'ok', 2600);
+      return true;
     } catch (err) {
+      clearCase();
       state.error = {
         title: '载入案例失败',
         message: describeError(err) + '；请刷新清单后重试，或回到日常排产中心重新生成快照。',
@@ -753,19 +953,20 @@
     }
   }
 
+  function deliverySnapshotId() {
+    return state.caseId.startsWith('delivery:') ? state.caseId.slice('delivery:'.length) : undefined;
+  }
+
   async function ensureConsolidation(wanted) {
     if (!state.loaded || !state.loaded.snapshot) return false;
     const snapshot = state.loaded.snapshot;
     const current = Boolean(snapshot.features && snapshot.features.consolidation);
     if (current === wanted) return false;
-    const clone = JSON.parse(JSON.stringify(snapshot));
-    clone.features = Object.assign({}, clone.features || {}, { consolidation: wanted });
-    delete clone.problem_id;
-    delete clone.input_hash;
-    const configured = await WB.post('plant/load_case', {
-      snapshot: clone,
-      map_context: state.loaded.map_context || state.mapContext || null,
-      provenance: state.provenance || null,
+    const configured = await WB.post('plant/configure_consolidation', {
+      problem_id: state.loaded.problem_id,
+      input_hash: state.loaded.input_hash,
+      delivery_snapshot_id: deliverySnapshotId(),
+      enable_consolidation: wanted,
     });
     configured.case_id = state.caseId;
     state.loaded = configured;
@@ -780,10 +981,12 @@
     if (!state.loaded) return null;
     const seq = ++state.preflightSeq;
     const config = solveConfig();
+    if (config.limitError) return null;
     try {
       const report = await WB.post('plant/preflight', {
         problem_id: state.loaded.problem_id,
         input_hash: state.loaded.input_hash,
+        delivery_snapshot_id: deliverySnapshotId(),
         engine: config.engine,
         time_limit_s: config.timeLimit,
         num_workers: NUM_WORKERS,
@@ -791,6 +994,7 @@
         enable_consolidation: config.consolidation,
       });
       if (seq !== state.preflightSeq) return null;
+      if (!report?.ready || !state.preflight?.ready) state.preflightOpen = false;
       state.preflight = report || null;
       syncSheetsWithPreflight(state.preflight);
       renderConclusion();
@@ -831,6 +1035,7 @@
       const payload = {
         problem_id: state.loaded.problem_id,
         input_hash: state.loaded.input_hash,
+        delivery_snapshot_id: deliverySnapshotId(),
         map_path: mapPath,
         routing_mode: modeSel ? modeSel.value : 'planned_roads',
         speed_mps: speed,
@@ -878,7 +1083,8 @@
           points: Array.isArray(res.available_points) ? res.available_points : [],
         };
         state.notice = textOf(res.reason) || '底图缺少同名点位，请逐一指定映射后重新绑定。';
-        WB.toast('底图缺少同名点位，请完成点位映射', 'warn', 5600);
+        WB.toast(state.mapping.points.length ? '底图缺少同名点位，请完成点位映射' :
+          '该地图没有可映射点位。请到场地网格画板补充取送点并保存新版本。', 'warn', 5600);
         renderAll();
       } else {
         state.notice = textOf(res && res.reason) || '底图不可用：所选底图与案例点位不连通。';
@@ -919,6 +1125,13 @@
       return;
     }
     const points = mapping.points;
+    if (!points.length) {
+      host.innerHTML = '<div class="td-map-mapping" role="alert"><h4>底图未绑定 · 未配置业务点位</h4>' +
+        '<p>' + esc(state.notice) + '</p><p>请在画板中打开此图，补齐点位并保存新版本，再刷新底图。也可改选其他地图。</p>' +
+        '<div class="wb-row"><button class="wb-btn wb-btn-sm" type="button" data-action="edit-map">去场地网格画板</button>' +
+        '<button class="wb-btn wb-btn-sm" type="button" data-action="cancel-map-mapping">取消映射</button></div></div>';
+      return;
+    }
     const rows = mapping.unmatched
       .map(function (item) {
         const locId = textOf(item && item.loc_id);
@@ -1145,24 +1358,26 @@
     const raw = textOf(href).trim();
     if (!raw) return '';
     let view = '';
+    let tab = '';
     let label = '';
     if (raw.indexOf('/daily-plan') === 0) {
       view = 'daily-ops';
       label = '去日常排产中心';
     } else if (raw.indexOf('/parameters') === 0) {
       view = 'foundation-config';
+      tab = 'params';
       label = '去参数模板核对';
     } else if (raw.indexOf('/completion-review') === 0) {
       view = 'review-calendar';
       label = '去实绩回顾';
     } else if (raw.indexOf('/plant-viewer') === 0 || raw.indexOf('/logistics') === 0) {
-      view = 'transport-dispatch';
-      label = '去底图绑定';
+      return '<button class="wb-btn wb-btn-ghost wb-btn-sm no-print" type="button" data-action="focus-map">去底图绑定</button>';
     }
     if (!view) return '';
     return (
       '<button class="wb-btn wb-btn-ghost wb-btn-sm no-print" type="button" data-action="nav" data-view="' +
       esc(view) +
+      (tab ? '" data-tab="' + esc(tab) : '') +
       '">' +
       esc(label) +
       '</button>'
@@ -1207,7 +1422,7 @@
     const summary = sheetSummary(bundle, result);
     const status = result ? textOf(result.status) : '';
     const runId = textOf(result && result.run_id);
-    const planDate = textOf((bundle && bundle.plan_date) || prov.plan_date);
+    const planDate = textOf((bundle && bundle.plan_date) || (prov.daily_plan && prov.daily_plan.plan_date) || prov.plan_date);
     const caseSel = $('tdCaseSelect');
     const selectedCase = caseSel ? textOf(caseSel.value) : '';
     const caseMismatch = Boolean(selectedCase && state.caseId && selectedCase !== state.caseId);
@@ -1256,14 +1471,19 @@
     if (caseMismatch) {
       chunks.push(
         '<div class="wb-alert is-warn">已在下拉中选择案例「' +
-          esc(selectedCase) +
+          esc(caseName(selectedCase)) +
           '」但尚未载入，当前结论仍属于 ' +
-          esc(textOf(state.caseId)) +
+          esc(caseName(state.caseId)) +
           '；请点击「载入案例」后再求解。</div>'
       );
     }
 
-    chunks.push(
+    if (!result) {
+      const tasks = (state.loaded.snapshot && state.loaded.snapshot.tasks) || [];
+      const ops = (prov.daily_plan && prov.daily_plan.operations) || [];
+      chunks.push('<div class="td-input-count">已载入 ' + (ops.length ? ops.length + ' 道生产工序 · ' : '') +
+        tasks.length + ' 单运输任务。求解后显示车辆、趟次和里程。</div>');
+    } else chunks.push(
       '<div class="td-kpis">' +
         kpiCard('启用车辆数', fmtInt(summary.vehicle_count) + ' 台', '参与本方案的车辆') +
         kpiCard('总配送趟次数', fmtInt(summary.trip_count) + ' 趟', '按装车起点划分趟次') +
@@ -1286,7 +1506,7 @@
           esc(state.error.message) +
           '</div><button class="wb-btn wb-btn-sm no-print" type="button" data-action="clear-error">知道了</button></div>'
       );
-    } else if (state.notice) {
+    } else if (state.notice && !caseMismatch) {
       chunks.push('<div class="wb-alert is-info">' + esc(state.notice) + '</div>');
     }
 
@@ -1402,6 +1622,10 @@
         text += ' · 服务端任务 ' + textOf(state.serverJob.job_id).slice(0, 8) + ' 运行 ' + fmtSec(state.serverJob.elapsed_s);
       }
       if (state.cancelRequested) text += ' · 正在取消…';
+    } else if (state.loaded && $('tdCaseSelect').value !== state.caseId) {
+      text = '所选案例尚未载入，请点击「载入案例」';
+    } else if (state.loaded && state.preflight && !state.preflight.ready) {
+      text = '预检未通过 · 请查看下方阻断项';
     } else if (state.cancelRequested && !state.solveResult) {
       text = '本次求解已取消（后端已终止求解进程），可调整参数后重新开始';
     } else if (state.solveResult) {
@@ -1413,7 +1637,7 @@
         ' · 引擎 ' +
         textOf(state.solveResult.engine && state.solveResult.engine.name);
     } else if (state.loaded) {
-      text = '已载入案例，等待开始求解';
+      text = '已载入 ' + caseName(state.caseId);
     }
     if (stateEl) stateEl.textContent = text;
   }
@@ -1422,21 +1646,49 @@
     const locked = state.busy || state.solving;
     const loaded = Boolean(state.loaded);
     const caseSel = $('tdCaseSelect');
-    const hasCase = Boolean(caseSel && caseSel.value);
-    const caseMismatch = Boolean(hasCase && state.caseId && caseSel.value !== state.caseId);
+    const caseVal = caseSel ? String(caseSel.value || '') : '';
+    const hasCase = Boolean(caseVal);
+    const editableCase = hasCase && caseVal.indexOf('builtin:') !== 0;
+    const caseMismatch = Boolean(state.caseId && caseVal !== state.caseId);
+    if (caseSel) caseSel.disabled = locked;
+    $('tdPlan').disabled = $('tdParameter').disabled = locked;
+    toggleButton('tdBuildPlan', locked || !selectedPlan());
     toggleButton('tdRefreshCases', locked);
     toggleButton('tdLoadCase', locked || !hasCase);
-    toggleButton('tdRefreshMaps', locked);
-    toggleButton('tdBindMap', locked || !loaded);
-    toggleButton('tdSolve', !loaded || locked || caseMismatch || Boolean(state.preflight && state.preflight.ready === false));
+    toggleButton('tdRenameCase', locked || !editableCase);
+    toggleButton('tdDeleteCase', locked || !editableCase);
+    const renBtn = $('tdRenameCase');
+    const delBtn = $('tdDeleteCase');
+    if (renBtn) renBtn.title = editableCase ? '重命名所选快照或回放案例' : '内置基准算例为只读，不可重命名';
+    if (delBtn) delBtn.title = editableCase ? '删除所选快照或回放案例' : '内置基准算例为只读，不可删除';
+    const config = solveConfig();
+    for (const [id, hint, error] of [['tdSpeedInput', 'tdSpeedError', config.speedError],
+                                    ['tdTimeLimit', 'tdLimitError', config.limitError]]) {
+      $(id).setCustomValidity(error);
+      $(id).setAttribute('aria-invalid', String(Boolean(error)));
+      if ($(hint).textContent !== error) $(hint).textContent = error;
+    }
+    for (const id of ['tdRefreshMaps', 'tdMapSelect', 'tdRoutingMode', 'tdSpeedInput', 'tdTimeLimit', 'tdEngine']) {
+      toggleButton(id, locked);
+    }
+    toggleButton('tdConsolidation', locked || config.engine === 'greedy_baseline');
+    const bindReason = !loaded ? '请先载入案例' : caseMismatch ? '请先载入所选案例' :
+      !$('tdMapSelect').value ? '请先在画板中保存地图，再刷新底图' : config.speedError;
+    toggleButton('tdBindMap', locked || bindReason);
+    $('tdBindMap').title = bindReason;
+    const solveReason = !loaded ? '请先载入计划快照或案例' : caseMismatch ? '请先点击「载入案例」' :
+      config.limitError || config.speedError || (state.mapping ? '请完成或取消点位映射' :
+        state.preflight?.ready === false ? '技术预检存在阻断项，求解已锁定' : '');
+    toggleButton('tdSolve', locked || state.solveGuard || solveReason);
     toggleButton('tdCancelSolve', !state.solving || state.cancelRequested);
-    toggleButton('tdRefreshSheets', locked || !state.solveResult);
-    toggleButton('tdExportDispatch', !state.sheets);
-    toggleButton('tdExportPicking', !state.sheets);
+    $('tdJumpSheets').hidden = caseMismatch || !state.sheets || locked;
+    toggleButton('tdRefreshSheets', caseMismatch || locked || !state.solveResult);
+    toggleButton('tdExportDispatch', caseMismatch || !state.sheets);
+    toggleButton('tdExportPicking', caseMismatch || !state.sheets);
     const preflightBlocked = isPreflightPrintBlocked(state.preflight);
     const printBlocked = !state.sheets || state.sheets.superseded === true || state.sheets.eligible === false || preflightBlocked;
-    toggleButton('tdPrintSheets', locked || printBlocked);
-    toggleButton('tdGoReview', !state.sheets || !state.sheets.plan_id);
+    toggleButton('tdPrintSheets', caseMismatch || locked || printBlocked);
+    toggleButton('tdGoReview', caseMismatch || !state.sheets || !state.sheets.plan_id);
     const shift = $('tdShiftOrigin');
     if (shift && document.activeElement !== shift) shift.value = state.shiftOrigin;
     const cancelBtn = $('tdCancelSolve');
@@ -1444,7 +1696,7 @@
     const solveBtn = $('tdSolve');
     if (solveBtn) {
       solveBtn.textContent = state.solving ? '求解进行中…' : state.solveResult ? '重新求解' : '开始求解';
-      solveBtn.title = state.preflight && state.preflight.ready === false ? '技术预检存在阻断项，求解已锁定' : '';
+      solveBtn.title = solveReason || (state.solving ? '正在求解，请等待结果或取消' : state.solveGuard ? '已收到求解请求，请勿重复点击' : '');
     }
     renderPrintHint();
   }
@@ -1499,10 +1751,15 @@
       WB.toast('请先载入求解案例', 'warn');
       return;
     }
-    if (state.solving) return;
+    updateControls();
+    if ($('tdSolve').disabled) return;
     const config = solveConfig();
-    const limitEl = $('tdTimeLimit');
-    if (limitEl) limitEl.value = String(config.timeLimit);
+    // Small cases can finish before the second click of a double-click.
+    state.solveGuard = true;
+    setTimeout(function () {
+      state.solveGuard = false;
+      updateControls();
+    }, 500);
     state.error = null;
     state.notice = '';
     state.cancelRequested = false;
@@ -1549,6 +1806,7 @@
       const payload = {
         problem_id: state.loaded.problem_id,
         input_hash: state.loaded.input_hash,
+        delivery_snapshot_id: deliverySnapshotId(),
         engine: config.engine,
         time_limit_s: config.timeLimit,
         num_workers: NUM_WORKERS,
@@ -1755,6 +2013,7 @@
       '<th>计划配送数量</th><th>单位</th><th>备注</th></tr></thead><tbody>' +
       rows.join('') +
       '</tbody></table></div>';
+    labelTableCells(host);
     setBadge('tdMaterialsCount', tasks.length + ' 单 / ' + materialLines + ' 行', missingLines ? 'warn' : '');
     if (subtitle) {
       subtitle.textContent = missingLines
@@ -2051,6 +2310,17 @@
       : '打印仅输出当前标签页的 A4 单据，不触发任何写库请求。';
   }
 
+  function labelTableCells(host) {
+    for (const table of host.querySelectorAll('table')) {
+      const headers = table.tHead.rows[0].cells;
+      for (const row of table.tBodies[0].rows) {
+        for (const cell of row.cells) {
+          if (cell.colSpan === 1) cell.dataset.label = headers[cell.cellIndex].textContent;
+        }
+      }
+    }
+  }
+
   function renderSheets() {
     const host = $('tdPrintArea');
     const banner = $('tdSheetsBanner');
@@ -2108,6 +2378,7 @@
         '</div>'
       : '';
     host.innerHTML = '<div class="td-sheets-body' + (blocked ? ' is-superseded' : '') + '">' + lockNotice + pages + '</div>';
+    labelTableCells(host);
     renderPrintHint();
   }
 
@@ -2172,7 +2443,7 @@
       if (res && res.eligible === false) {
         WB.toast('CSV 已导出：该单据为失效或未通过校验版本，含水印与失效说明，仅供核对', 'warn', 6400);
       } else {
-        WB.toast('已导出' + (kind === 'picking' ? '库房拣货单' : '配送任务单') + ' CSV（Excel 可直接打开）', 'ok');
+        WB.toast('已导出' + (kind === 'picking' ? '库房拣货单' : '配送任务单') + ' CSV。若名称显示不全，请在表格软件中全选并双击列标分隔线自动调整列宽。', 'ok', 6600);
       }
     } catch (err) {
       WB.toast('导出 CSV 失败：' + describeError(err), 'error', 6200);
@@ -2236,12 +2507,16 @@
   /* ------------------------------------------------------------------ */
   /* 内嵌轨迹回放                                                        */
   /* ------------------------------------------------------------------ */
+  function isSavedReplay() {
+    return state.caseId.startsWith('saved:') && state.loaded?.saved_result?.run_id === state.solveResult?.run_id;
+  }
+
   function replayUrl(force) {
     const params = new URLSearchParams();
     params.set('embed', '1');
     params.set('replay_only', '1');
     const runId = state.solveResult && state.solveResult.run_id;
-    if (runId) params.set('case_id', 'run:' + runId);
+    if (runId && !isSavedReplay()) params.set('case_id', 'run:' + runId);
     else if (state.caseId) params.set('case_id', state.caseId);
     if (force) params.set('_t', String(Date.now()));
     return '/plant-viewer?' + params.toString();
@@ -2250,11 +2525,7 @@
   function ensureReplay(force) {
     const frame = $('tdReplayFrame');
     const hint = $('tdReplayHint');
-    if (!frame) return;
-    if (!state.solveResult && !state.loaded) {
-      if (hint) hint.textContent = '求解后可在此查看 1m 网格逐格避障回放。';
-      return;
-    }
+    if (!frame || frame.parentElement.hidden) return;
     if (!force && !state.replayDirty && frame.getAttribute('src')) return;
     frame.src = replayUrl(Boolean(force));
     state.replayDirty = false;
@@ -2269,14 +2540,21 @@
     const card = $('tdReplayCard');
     const hint = $('tdReplayHint');
     if (!hint) return;
-    if (!state.loaded) {
-      hint.textContent = '求解后自动展开并展示 1m 网格逐格避障轨迹与时间线回放。';
+    const frame = $('tdReplayFrame');
+    const runId = state.solveResult && state.solveResult.run_id;
+    const showFrame = Boolean(runId || state.loaded?.map_context);
+    frame.parentElement.hidden = !showFrame;
+    $('tdReplayRefresh').hidden = !showFrame;
+    $('tdReplayGo').hidden = showFrame;
+    if (!showFrame) {
+      if (frame.hasAttribute('src')) frame.removeAttribute('src');
+      hint.textContent = state.loaded ? '当前案例还没有轨迹，请先完成求解。' :
+        '尚未载入案例。请在控制台载入已有历史求解记录，或选择计划快照并完成求解。';
       return;
     }
-    const runId = state.solveResult && state.solveResult.run_id;
     if (runId) {
-      hint.textContent = '已自动展开方案 run ' + textOf(runId).slice(0, 8) + ' 的可视化轨迹与时间线回放。';
-      if (card && !card.open) card.open = true;
+      hint.textContent = '方案 ' + textOf(runId).slice(0, 8) + ' · 轨迹与时间线只读回放';
+      if (card && state.replayDirty) card.open = true;
       ensureReplay(false);
     } else {
       hint.textContent = '当前案例尚未求解；点击上方「开始求解」后此处自动展开可视化轨迹回放。';
@@ -2287,70 +2565,55 @@
   /* ------------------------------------------------------------------ */
   /* 生命周期                                                            */
   /* ------------------------------------------------------------------ */
-  async function bootstrap(params) {
+  async function openInputs(p) {
+    const wanted = paramCaseId(p);
+    const previous = $('tdCaseSelect').value;
+    const latestBefore = groupCases().delivery[0];
     state.busy = true;
     updateControls();
-    let caseError = null;
-    let mapError = null;
     try {
-      await refreshCaseList();
-    } catch (err) {
-      caseError = err;
-    }
-    try {
-      await refreshMapList();
-    } catch (err) {
-      mapError = err;
-    }
-    state.busy = false;
-    if (caseError) {
-      state.error = { title: '读取案例清单失败', message: describeError(caseError) };
-    } else if (mapError) {
-      state.notice = '底图清单读取失败：' + describeError(mapError) + '；仍可先载入案例求解。';
-    }
-    const wanted = paramCaseId(params);
-    if (wanted) {
-      populateCaseSelect(wanted);
-      await loadCase(wanted);
-      return;
-    }
-    if (!state.loaded) {
+      await refreshCaseList(wanted || previous);
+      try { await refreshMapList(); }
+      catch (err) { WB.toast('底图清单读取失败：' + describeError(err), 'warn'); }
+      if ($('tdPlanSource').open) await refreshPlans();
       const groups = groupCases();
-      const candidate = groups.delivery.length
-        ? groups.delivery[0].case_id
-        : groups.saved.length
-          ? groups.saved[0].case_id
-          : '';
-      if (candidate) {
-        populateCaseSelect(candidate);
+      const latest = groups.delivery[0];
+      const newDelivery = latest && (!latestBefore || latest.case_id !== latestBefore.case_id);
+      // Deep links must never fall back to the first option in a stale select.
+      const candidate = wanted || (!p.keep && newDelivery && !p.focus ? latest.case_id : '');
+      if (candidate && (candidate !== state.caseId || p.reload)) {
         await loadCase(candidate);
         return;
       }
+      if (state.loaded) {
+        if (candidate) populateCaseSelect(candidate);
+        await refreshPreflight();
+        if (state.solveResult && state.solveResult.run_id && FEASIBLE_STATUSES.includes(state.solveResult.status)) await maybeLoadSheets();
+      } else if (!p.keep && (latest || groups.saved[0])) {
+        await loadCase((latest || groups.saved[0]).case_id);
+      }
+    } catch (error) {
+      clearCase();
+      state.error = { title: '读取案例清单失败', message: describeError(error) };
+    } finally {
+      state.busy = false;
+      renderAll();
     }
-    renderAll();
   }
 
   async function onShow(params) {
-    const p = params && typeof params === 'object' ? params : {};
+    const p = params || {};
     if (p.tab === 'picking' || p.tab === 'dispatch') state.tab = p.tab;
-    if (!state.bootstrapped) {
-      state.bootstrapped = true;
-      await bootstrap(p);
+    if (state.opening) await state.opening;
+    if (state.solving || state.busy) {
+      if (state.solving && !state.timerId) startTimers();
+      if (paramCaseId(p) && paramCaseId(p) !== state.caseId) WB.toast('当前任务结束后再载入其他快照。', 'warn');
+      renderAll();
       return;
     }
-    const wanted = paramCaseId(p);
-    if (wanted && wanted !== state.caseId) {
-      await loadCase(wanted);
-      return;
-    }
-    if (state.loaded && !state.solving) {
-      await refreshPreflight();
-      if (state.solveResult && state.solveResult.run_id && FEASIBLE_STATUSES.indexOf(textOf(state.solveResult.status)) >= 0) {
-        await maybeLoadSheets();
-      }
-    }
-    renderAll();
-    if (state.solving && !state.timerId) startTimers();
+    state.opening = openInputs(p);
+    try { await state.opening; }
+    finally { state.opening = null; }
   }
 
   function onHide() {
@@ -2361,6 +2624,13 @@
     title: '运输求解与配送单',
     mount: mount,
     onShow: onShow,
+    onRefresh: async function () {
+      if (state.solving || state.busy) {
+        WB.toast('当前操作完成后再刷新，以保留求解进度。', 'info');
+        return false;
+      }
+      await onShow({ keep: true });
+    },
     onHide: onHide,
   });
 })();

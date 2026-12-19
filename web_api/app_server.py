@@ -53,6 +53,7 @@ LOCK_FREE_POST_ROUTES = frozenset({
     'plant/trip_sheets/export',
     'portal/overview',
     'portal/recent',
+    'portal/dashboard',
     'delivery/pick-file',
     'data/status',
     'runs/list',
@@ -200,11 +201,35 @@ class Workspace:
             key=data['id']
             return dict(run=store.get_document('runs',key),request=store.get_document('run_inputs',key),
                         result=store.get_document('run_outputs',key) if key in store.document_keys('run_outputs') else None)
+        if route=='runs/delete':
+            from persistence.run_repo import delete_run_in_tx
+            store=self.delivery.local_store
+            key=str(data.get('id','')).strip()
+            require(key and key in store.document_keys('runs'),'RUN_NOT_FOUND','求解运行记录不存在')
+            item=store.get_document('runs',key)
+            require(item.get('status')!='running','RUN_ACTIVE','正在运行的求解任务不能删除')
+            with store.write() as con:
+                delete_run_in_tx(store, con, key, item)
+            store.clear_cache()
+            return {'deleted':True,'id':key}
+        if route=='runs/clear':
+            from persistence.run_repo import delete_run_in_tx
+            store=self.delivery.local_store
+            removed=0
+            with store.write() as con:
+                for key in list(store.document_keys('runs')):
+                    item=store.get_document_in_tx(con,'runs',key)
+                    if item.get('status')=='running':
+                        continue
+                    delete_run_in_tx(store, con, key, item)
+                    removed+=1
+            store.clear_cache()
+            return {'cleared':True,'removed':removed}
         if route.startswith('library/'):
             from web_api.library_routes import dispatch
             return dispatch(self.delivery,route.split('/')[1],data)
         if route.startswith('maps/'):
-            from persistence.map_repo import list_maps, save_map
+            from persistence.map_repo import delete_map, list_maps, rename_map, save_map
             store=self.delivery.local_store
             if route=='maps/list':
                 return {'maps':list_maps(store)}
@@ -219,9 +244,13 @@ class Workspace:
                 return receipt
             if route=='maps/open':
                 return self.portal._resume_map('dbmap:'+data['id'],data)['state']
+            if route=='maps/rename':
+                return rename_map(store,data.get('id'),data.get('name'))
+            if route=='maps/delete':
+                return delete_map(store,data.get('id'),force=bool(data.get('force')))
         if route.startswith('portal/'):
             return self.portal.dispatch(route.removeprefix('portal/'), data)
-        if route.startswith(('completion/', 'backlog/', 'data/')):
+        if route.startswith(('completion/', 'backlog/', 'data/', 'archive/')):
             return self.production_data.dispatch(route, data)
         if route.startswith('plant/'):
             return self.plant.dispatch(route.removeprefix('plant/'), data)
@@ -533,7 +562,8 @@ class Handler(BaseHTTPRequestHandler):
                       '/completion-calendar':('completion-calendar.html','text/html; charset=utf-8'),
                       '/completion-calendar.js':('completion-calendar.js','text/javascript; charset=utf-8'),
                       '/completion-calendar.css':('completion-calendar.css','text/css; charset=utf-8')})
-        workbench_views=('overview.js','daily-ops.js','review-calendar.js','daily-ops.css',
+        workbench_views=('overview.js','daily-ops.js','review-calendar.js','daily-ops.css','team-card.css','team-card.js','daily-controls.css','review-calendar.css',
+                         'dashboard.js','vehicle-archive.js','dashboard.css',
                          'transport-dispatch.js','dispatch-print.css',
                          'foundation-config.js','system-admin.js','foundation-config.css')
         files.update({'/workbench':('workbench/index.html','text/html; charset=utf-8'),
@@ -613,7 +643,7 @@ class Handler(BaseHTTPRequestHandler):
         self._req_started = time.perf_counter()
         if not self._valid_host():
             return self.reply(403,dict(error='仅允许本机访问'))
-        if self.headers.get('X-Editor-Token')!=TOKEN: return self.reply(403,dict(error='无效的本机会话'))
+        if self.headers.get('X-Editor-Token')!=TOKEN: return self.reply(403,dict(code='SESSION_EXPIRED', error='无效的本机会话'))
         try:
             size=int(self.headers.get('Content-Length','0'))
             limit=160_000_000 if self.path in ('/api/cad-workbench/load','/api/open','/api/replace-drawing-overlay','/api/command') else 50_000_000
